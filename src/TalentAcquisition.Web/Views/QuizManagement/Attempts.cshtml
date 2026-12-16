@@ -1,0 +1,11 @@
+@model IReadOnlyList<QuizAttemptAdminView>
+@{ ViewData["Title"] = "Quiz attempts"; }
+<a asp-controller="QuizManagement" asp-action="List" class="btn btn-outline-secondary btn-sm mb-3">← Back to quizzes</a>
+<h1 class="h3">Quiz attempts</h1>
+<div class="card p-3"><div class="table-responsive"><table id="quizAttemptsTable" class="table align-middle" data-datatable data-datatable-order='[[2,"desc"]]'><thead><tr><th>Candidate</th><th>Job / quiz</th><th>Started</th><th>Submitted</th><th>Score</th><th>Focus events</th><th>Status</th></tr></thead><tbody>
+@foreach (var attempt in Model)
+{
+	<tr><td>@attempt.CandidateName<br /><span class="small text-muted">@attempt.CandidateEmail</span></td><td>@attempt.JobTitle<br /><span class="small text-muted">@attempt.QuizTitle</span></td><td data-order="@attempt.StartedUtc.Ticks">@attempt.StartedUtc.ToLocalTime()</td><td data-order="@(attempt.SubmittedUtc?.Ticks ?? 0)">@(attempt.SubmittedUtc?.ToLocalTime().ToString() ?? "—")</td><td>@(attempt.Score?.ToString("0.##") ?? "—")</td><td>@attempt.FocusLossCount</td><td>@attempt.Status</td></tr>
+}
+@if (Model.Count == 0) { <tr data-dt-empty><td colspan="7" class="text-muted">No attempts found.</td></tr> }
+</tbody></table></div></div>

@@ -1,0 +1,37 @@
+@model JobApplication
+@{
+    ViewData["Title"] = "Offer letter";
+    var offer = Model.Offer!;
+    var isCandidate = User.IsInRole(AppRoles.Candidate) && Model.Candidate.UserName == User.Identity!.Name;
+}
+<div class="no-print d-flex gap-2 mb-3">
+    <button class="btn btn-outline-secondary btn-sm" onclick="window.print()">Print / Save as PDF</button>
+</div>
+<div class="letter card">
+    <div class="text-end text-muted small">@offer.IssuedUtc.ToLocalTime().ToString("d MMMM yyyy")</div>
+    <h1 class="h3 mt-3">Offer of Employment</h1>
+    <p>Dear <strong>@Model.Candidate.DisplayName</strong>,</p>
+    <p>We are delighted to offer you the position of <strong>@offer.PositionTitle</strong> in the <strong>@Model.JobOpening.Department</strong> department, following your successful interviews.</p>
+    <table class="table table-borderless w-auto">
+        <tr><th class="pe-4">Position</th><td>@offer.PositionTitle</td></tr>
+        <tr><th class="pe-4">Employment type</th><td>@Model.JobOpening.EmploymentType</td></tr>
+        <tr><th class="pe-4">Location</th><td>@Model.JobOpening.Location</td></tr>
+        <tr><th class="pe-4">Start date</th><td>@offer.StartDate.ToString("dddd, d MMMM yyyy")</td></tr>
+        <tr><th class="pe-4">Compensation</th><td>@offer.Compensation</td></tr>
+    </table>
+    @if (!string.IsNullOrWhiteSpace(offer.AdditionalTerms)) { <h2 class="h6">Additional terms</h2><p class="pre-line">@offer.AdditionalTerms</p> }
+    <p>This offer is valid until <strong>@offer.ExpiresUtc.ToLocalTime().ToString("d MMMM yyyy")</strong>. Please confirm your decision through the portal.</p>
+    <p class="mb-0">Sincerely,<br />@(offer.IssuedBy?.DisplayName)<br />Human Resources</p>
+</div>
+
+<div class="no-print text-center mt-4">
+@if (offer.Status == OfferStatus.Issued && isCandidate && Model.Status == ApplicationStatus.OfferExtended)
+{
+    <form asp-action="Respond" asp-route-id="@Model.Id" method="post" class="d-inline"><input type="hidden" name="accept" value="true" /><button class="btn btn-success btn-lg" onclick="return confirm('Accept this offer?');">Accept offer</button></form>
+    <form asp-action="Respond" asp-route-id="@Model.Id" method="post" class="d-inline"><input type="hidden" name="accept" value="false" /><button class="btn btn-outline-danger btn-lg" onclick="return confirm('Decline this offer? This cannot be undone.');">Decline</button></form>
+}
+else
+{
+    <span class="badge fs-6 @(offer.Status == OfferStatus.Accepted ? "text-bg-success" : offer.Status == OfferStatus.Declined ? "text-bg-danger" : "text-bg-info")">Offer @offer.Status.ToString().ToLowerInvariant()</span>
+}
+</div>

@@ -1,0 +1,270 @@
+@model ApplicationPageModel
+@{
+    var app = Model.Application;
+    ViewData["Title"] = app.Candidate.DisplayName + " - " + app.JobOpening.Title;
+    var evaluation = app.Resume?.Evaluation;
+    var isTa = User.IsInRole(AppRoles.TalentAcquisition) || User.IsInRole(AppRoles.SuperAdmin);
+    var canReviewVideo = isTa || User.IsInRole(AppRoles.Management);
+    var canReject = isTa || User.IsInRole(AppRoles.HrDepartment);
+    var canNote = isTa || User.IsInRole(AppRoles.HrDepartment) || User.IsInRole(AppRoles.HiringDepartment);
+    var isHr = User.IsInRole(AppRoles.HrDepartment) || User.IsInRole(AppRoles.SuperAdmin);
+    var matched = string.IsNullOrEmpty(evaluation?.MatchedSkillsJson) ? new List<string>() : System.Text.Json.JsonSerializer.Deserialize<List<string>>(evaluation!.MatchedSkillsJson!)!;
+    var missing = string.IsNullOrEmpty(evaluation?.MissingSkillsJson) ? new List<string>() : System.Text.Json.JsonSerializer.Deserialize<List<string>>(evaluation!.MissingSkillsJson!)!;
+    var interviewTypeForStage = app.Status switch
+    {
+        ApplicationStatus.TaInterview => (InterviewType?)InterviewType.TalentAcquisition,
+        ApplicationStatus.HiringInterview => InterviewType.HiringDepartment,
+        ApplicationStatus.HrProcessing => InterviewType.Hr,
+        _ => null
+    };
+}
+<a asp-action="Index" class="small">&larr; All applications</a>
+<div class="d-flex justify-content-between align-items-start my-2">
+    <div><h1 class="h3 mb-0">@app.Candidate.DisplayName</h1><div class="text-muted">@app.JobOpening.Title &middot; @app.JobOpening.Department &middot; @app.Candidate.Email@(string.IsNullOrWhiteSpace(app.Candidate.PhoneNumber) ? "" : " · " + app.Candidate.PhoneNumber)</div></div>
+    <span class="badge fs-6 @UiHelpers.StatusBadge(app.Status)">@UiHelpers.StatusLabel(app.Status)</span>
+</div>
+
+<div class="row g-4">
+<div class="col-lg-8">
+
+    @* ---------- next action ---------- *@
+    @if (!Pipeline.IsFinal(app.Status))
+    {
+    <div class="card p-4 mb-4 border-start border-4 border-primary">
+        <h2 class="h5">Action needed</h2>
+        @switch (app.Status)
+        {
+            case ApplicationStatus.Submitted:
+                <p class="small text-muted">The automatic CV evaluation could not finish. @(isTa ? "Decide manually after reading the CV." : "Waiting for Talent Acquisition.")</p>
+                if (isTa)
+                {
+                    <form asp-controller="Workflow" asp-action="OverrideResume" asp-route-id="@app.Id" method="post">
+                        <input name="comment" class="form-control mb-2" placeholder="Comment (required)" required />
+                        <button name="proceed" value="true" class="btn btn-success btn-sm">Match - proceed to quiz</button>
+                        <button name="proceed" value="false" class="btn btn-outline-danger btn-sm">No match - not qualified</button>
+                    </form>
+                }
+                break;
+            case ApplicationStatus.TaReview:
+                <p class="small text-muted">Step 7: review the resume, quiz result and video, then decide.</p>
+                if (isTa)
+                {
+                    <form asp-controller="Workflow" asp-action="TaDecision" asp-route-id="@app.Id" method="post">
+                        <textarea name="comment" rows="2" class="form-control mb-2" placeholder="Comment (required when rejecting)"></textarea>
+                        <button name="proceed" value="true" class="btn btn-success btn-sm">Approve - proceed to TA interview</button>
+                        <button name="proceed" value="false" class="btn btn-outline-danger btn-sm">Reject</button>
+                    </form>
+                }
+                else { <p class="mb-0 small">Waiting for the Talent Acquisition decision.@(canReviewVideo ? " You can leave a video review below." : "")</p> }
+                break;
+            case ApplicationStatus.FinalApproval:
+                <p class="small text-muted">Step 10: the hiring department approved this candidate. Forward to HR to grant learning access and start HR processing.</p>
+                if (isTa)
+                {
+                    <form asp-controller="Workflow" asp-action="ForwardToHr" asp-route-id="@app.Id" method="post">
+                        <textarea name="comment" rows="2" class="form-control mb-2" placeholder="Note for HR (optional)"></textarea>
+                        <button class="btn btn-success btn-sm">Approve and forward to HR</button>
+                    </form>
+                }
+                break;
+            case ApplicationStatus.HrProcessing:
+                <p class="small text-muted">Step 12: HR completes the process, may run a final interview, then issues the official offer letter. The candidate already has learning access.</p>
+                if (isHr) { <a class="btn btn-success btn-sm" asp-controller="Offers" asp-action="Issue" asp-route-id="@app.Id">Issue offer letter</a> }
+                break;
+            case ApplicationStatus.OfferExtended:
+                <p class="mb-0 small">Offer issued. Waiting for the candidate's response.</p>
+                break;
+            case ApplicationStatus.TaInterview:
+                <p class="mb-0 small">Step 8: schedule and conduct the TA interview, then record feedback below.</p>
+                break;
+            case ApplicationStatus.HiringInterview:
+                <p class="mb-0 small">Step 9: the hiring department interviews the candidate and records feedback below.</p>
+                break;
+            default:
+                <p class="mb-0 small text-muted">The candidate is working through this stage (@UiHelpers.StatusLabel(app.Status)).</p>
+                break;
+        }
+    </div>
+    }
+    else if (app.Status == ApplicationStatus.NotQualifiedResume && isTa)
+    {
+    <div class="card p-4 mb-4 border-start border-4 border-warning">
+        <h2 class="h5">AI marked this CV as "No Match"</h2>
+        <form asp-controller="Workflow" asp-action="OverrideResume" asp-route-id="@app.Id" method="post">
+            <input type="hidden" name="proceed" value="true" />
+            <input name="comment" class="form-control mb-2" placeholder="Why should this candidate proceed? (required)" required />
+            <button class="btn btn-outline-primary btn-sm">Override and proceed to quiz</button>
+        </form>
+    </div>
+    }
+
+    @* ---------- interviews ---------- *@
+    @if (interviewTypeForStage is InterviewType stageType)
+    {
+        var canSchedule = UiHelpers.CanRunInterview(User, stageType) || (stageType == InterviewType.HiringDepartment && User.IsInRole(AppRoles.TalentAcquisition));
+        <div class="card p-4 mb-4">
+            <h2 class="h5">Schedule: @UiHelpers.TypeLabel(stageType)</h2>
+            @if (canSchedule)
+            {
+                <form asp-controller="Workflow" asp-action="Schedule" asp-route-id="@app.Id" method="post">
+                    <input type="hidden" name="type" value="@stageType" />
+                    <div class="row g-2">
+                        <div class="col-md-4"><label class="form-label small">Date and time</label><input type="datetime-local" name="scheduledLocal" class="form-control" required /></div>
+                        <div class="col-md-3"><label class="form-label small">Mode</label><select name="mode" class="form-select"><option value="Virtual">Virtual</option><option value="Physical">Physical</option></select></div>
+                        <div class="col-md-5"><label class="form-label small">Meeting link / address</label><input name="details" class="form-control" placeholder="https://meet... or office address" /></div>
+                    </div>
+                    <button class="btn btn-primary btn-sm mt-3">Schedule and notify candidate</button>
+                </form>
+            }
+            else { <p class="small text-muted mb-0">Only the responsible team can schedule this interview.</p> }
+        </div>
+    }
+    @if (app.Interviews.Any())
+    {
+        <div class="card p-4 mb-4">
+            <h2 class="h5">Interviews</h2>
+            @foreach (var i in app.Interviews.OrderBy(x => x.ScheduledUtc))
+            {
+                <div class="border-bottom py-3">
+                    <div class="d-flex justify-content-between">
+                        <strong>@UiHelpers.TypeLabel(i.Type) &middot; @i.Mode</strong>
+                        <span class="badge @(i.Status == InterviewStatus.Completed ? "text-bg-success" : i.Status == InterviewStatus.Cancelled ? "text-bg-secondary" : "text-bg-primary")">@i.Status</span>
+                    </div>
+                    <div class="small">@i.ScheduledUtc.ToLocalTime().ToString("ddd d MMM yyyy HH:mm")@(string.IsNullOrWhiteSpace(i.MeetingDetails) ? "" : " · " + i.MeetingDetails)</div>
+                    @foreach (var f in i.Feedback)
+                    {
+                        <div class="bg-light rounded p-2 mt-2 small">
+                            <strong>@f.Reviewer.DisplayName</strong> &middot; rating @f.Rating/5 &middot; <span class="@(f.RecommendSelection ? "text-success" : "text-danger")">@(f.RecommendSelection ? "Recommends" : "Does not recommend")</span>
+                            <div class="pre-line">@f.Comments</div>
+                        </div>
+                    }
+                    @if (i.Status == InterviewStatus.Scheduled && UiHelpers.CanRunInterview(User, i.Type))
+                    {
+                        <form asp-controller="Workflow" asp-action="Feedback" method="post" class="mt-2">
+                            <input type="hidden" name="interviewId" value="@i.Id" />
+                            <div class="row g-2">
+                                <div class="col-md-2"><select name="rating" class="form-select form-select-sm"><option value="5">5 - Excellent</option><option value="4">4 - Good</option><option value="3" selected>3 - Average</option><option value="2">2 - Weak</option><option value="1">1 - Poor</option></select></div>
+                                <div class="col-md-7"><input name="comments" class="form-control form-control-sm" placeholder="Feedback comments (required)" required /></div>
+                                <div class="col-md-3 d-flex gap-1">
+                                    <button name="recommend" value="true" class="btn btn-success btn-sm">@(i.Type == InterviewType.Hr ? "Complete" : "Recommend")</button>
+                                    @if (i.Type != InterviewType.Hr) { <button name="recommend" value="false" class="btn btn-outline-danger btn-sm">Reject</button> }
+                                </div>
+                            </div>
+                        </form>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    @* ---------- AI evaluation ---------- *@
+    <div class="card p-4 mb-4">
+        <div class="d-flex justify-content-between"><h2 class="h5">Resume &amp; AI evaluation</h2>
+            @if (app.Resume is not null) { <a class="btn btn-outline-secondary btn-sm" asp-action="Resume" asp-route-id="@app.Id">Download CV (@app.Resume.OriginalFileName)</a> }</div>
+        @if (evaluation is null) { <p class="text-muted mb-0">Not evaluated yet.</p> }
+        else if (evaluation.Status == EvaluationStatus.Failed) { <div class="alert alert-warning mb-0">@evaluation.Summary</div> }
+        else
+        {
+            <div class="display-6">@evaluation.MatchScore%<span class="fs-6 text-muted"> match &middot; required @app.JobOpening.MinMatchScore%</span></div>
+            <div class="small text-muted mb-2">@evaluation.Summary (@evaluation.ProviderName)</div>
+            <div class="row small">
+                <div class="col-md-6"><strong class="text-success">Matched skills</strong><div>@(matched.Count == 0 ? "—" : string.Join(", ", matched))</div></div>
+                <div class="col-md-6"><strong class="text-danger">Missing skills</strong><div>@(missing.Count == 0 ? "—" : string.Join(", ", missing))</div></div>
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(app.CoverLetter)) { <hr /><strong class="small">Cover letter</strong><div class="pre-line small">@app.CoverLetter</div> }
+    </div>
+
+    @* ---------- quiz ---------- *@
+    @if (app.QuizAttempts.Any())
+    {
+        <div class="card p-4 mb-4">
+            <h2 class="h5">Online quiz</h2>
+            @foreach (var q in app.QuizAttempts.OrderBy(x => x.StartedUtc))
+            {
+                <div>@q.Quiz.Title: @(q.ScorePercentage.HasValue ? q.ScorePercentage.Value.ToString("0.##") + "%" : "in progress")
+                    @if (q.Passed.HasValue) { <span class="badge @(q.Passed == true ? "text-bg-success" : "text-bg-danger")">@(q.Passed == true ? "Passed" : "Failed")</span> }
+                    <span class="small text-muted"> (pass mark @q.Quiz.PassingPercentage%)</span></div>
+            }
+        </div>
+    }
+
+    @* ---------- video ---------- *@
+    @foreach (var v in app.VideoSubmissions.OrderByDescending(x => x.CreatedUtc))
+    {
+        var mine = v.Reviews.FirstOrDefault(r => r.Reviewer.Email == User.Identity!.Name);
+        <div class="card p-4 mb-4">
+            <h2 class="h5">Video (@v.DurationSeconds s)</h2>
+            <p class="small text-muted mb-2">Instruction: @app.JobOpening.VideoPrompt</p>
+            <video class="preview" controls preload="metadata" src="@Url.Action("Video", "Applications", new { id = v.Id })"></video>
+            @foreach (var r in v.Reviews)
+            {
+                <div class="bg-light rounded p-2 mt-2 small"><strong>@r.Reviewer.DisplayName</strong>: <span class="@(r.Decision == VideoReviewDecision.Approved ? "text-success" : "text-danger")">@r.Decision</span> @r.Comments</div>
+            }
+            @if (canReviewVideo && app.Status == ApplicationStatus.TaReview)
+            {
+                <form asp-controller="Workflow" asp-action="ReviewVideo" asp-route-id="@app.Id" method="post" class="mt-2">
+                    <input type="hidden" name="videoId" value="@v.Id" />
+                    <div class="input-group input-group-sm">
+                        <input name="comments" class="form-control" placeholder="Review comment" value="@(mine?.Comments)" />
+                        <button name="decision" value="Approved" class="btn btn-success">Approve</button>
+                        <button name="decision" value="Rejected" class="btn btn-outline-danger">Reject</button>
+                    </div>
+                </form>
+            }
+        </div>
+    }
+
+    @* ---------- approvals / offer ---------- *@
+    @foreach (var ap in app.HiringApprovals)
+    {
+        <div class="card p-3 mb-4 small"><strong>Final approval:</strong> @ap.Decision by @ap.Approver.DisplayName on @(ap.DecidedUtc?.ToLocalTime().ToString("d MMM yyyy")) @ap.Comments</div>
+    }
+    @if (app.Offer is not null)
+    {
+        <div class="card p-4 mb-4">
+            <h2 class="h5">Offer letter</h2>
+            <div>@app.Offer.PositionTitle &middot; starts @app.Offer.StartDate.ToString("d MMM yyyy") &middot; <span class="badge @(app.Offer.Status == OfferStatus.Accepted ? "text-bg-success" : app.Offer.Status == OfferStatus.Declined ? "text-bg-danger" : "text-bg-info")">@app.Offer.Status</span></div>
+            <div class="small text-muted">Valid until @app.Offer.ExpiresUtc.ToLocalTime().ToString("d MMM yyyy")</div>
+            <a class="btn btn-outline-primary btn-sm mt-2 align-self-start" asp-controller="Offers" asp-action="Letter" asp-route-id="@app.Id">View letter</a>
+        </div>
+    }
+
+    @* ---------- internal notes ---------- *@
+    <div class="card p-4 mb-4">
+        <h2 class="h5">Internal notes <span class="small text-muted">(never shown to the candidate)</span></h2>
+        @foreach (var n in app.Notes.OrderByDescending(x => x.CreatedUtc))
+        {
+            <div class="border-bottom py-2 small"><strong>@n.Author.DisplayName</strong> <span class="text-muted">@n.CreatedUtc.ToLocalTime().ToString("d MMM yyyy HH:mm")</span><div class="pre-line">@n.Body</div></div>
+        }
+        @if (canNote)
+        {
+            <form asp-controller="Workflow" asp-action="AddNote" asp-route-id="@app.Id" method="post" class="mt-2">
+                <div class="input-group"><input name="body" class="form-control" placeholder="Add a note" required /><button class="btn btn-outline-primary">Add</button></div>
+            </form>
+        }
+    </div>
+
+    @if (canReject && !Pipeline.IsFinal(app.Status))
+    {
+        <div class="card p-4 mb-4 border-danger">
+            <h2 class="h6 text-danger">Reject application</h2>
+            <form asp-controller="Workflow" asp-action="Reject" asp-route-id="@app.Id" method="post">
+                <div class="input-group"><input name="reason" class="form-control" placeholder="Reason (required, internal)" required /><button class="btn btn-outline-danger">Reject</button></div>
+            </form>
+        </div>
+    }
+</div>
+
+<div class="col-lg-4">
+    <div class="card p-4 mb-4"><h2 class="h5 mb-3">Pipeline</h2><partial name="_Pipeline" model="Model.Pipeline" /></div>
+    <div class="card p-4">
+        <h2 class="h6">History</h2>
+        @foreach (var h in app.StatusHistory.OrderByDescending(x => x.ChangedUtc))
+        {
+            <div class="small border-bottom py-2"><strong>@UiHelpers.StatusLabel(h.Status)</strong> <span class="text-muted">@h.ChangedUtc.ToLocalTime().ToString("d MMM HH:mm")</span>
+            <div class="text-muted">@(h.ChangedBy?.DisplayName ?? "System")@(string.IsNullOrWhiteSpace(h.Comment) ? "" : " — " + h.Comment)</div></div>
+        }
+    </div>
+</div>
+</div>

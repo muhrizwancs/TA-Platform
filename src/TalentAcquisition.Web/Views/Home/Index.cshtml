@@ -1,0 +1,38 @@
+@{ ViewData["Title"] = "Home"; }
+<section class="hero p-4 p-md-5 mb-4">
+    <div class="position-relative" style="max-width: 46rem; z-index: 1">
+        <span class="badge text-bg-warning mb-3">Technology-enabled hiring</span>
+        <h1 class="display-5 fw-bold mb-3">Find the right people. Faster, fairer, fully tracked.</h1>
+        <p class="lead mb-4 opacity-75">From job posting to onboarding: smart CV screening, online quizzes, video answers, interviews and offers in one transparent process.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-light btn-lg" asp-controller="Jobs" asp-action="Index">Browse open roles</a>
+            @if (User.Identity?.IsAuthenticated != true)
+            {
+                <a class="btn btn-outline-light btn-lg" asp-controller="Account" asp-action="Register">Create candidate account</a>
+            }
+        </div>
+    </div>
+</section>
+
+<div class="row g-3 mb-5">
+    <div class="col-md-4"><div class="card feature-card card-hover"><div class="feature-icon">🎯</div><h2 class="h5">Smart CV screening</h2><p class="text-muted mb-0">Every CV is scored against the role by an ATS matcher (optionally AI-assisted) so recruiters focus on the best fits.</p></div></div>
+    <div class="col-md-4"><div class="card feature-card card-hover"><div class="feature-icon">📝</div><h2 class="h5">Skills quizzes &amp; video</h2><p class="text-muted mb-0">Timed online quizzes and short video answers show real ability beyond the CV.</p></div></div>
+    <div class="col-md-4"><div class="card feature-card card-hover"><div class="feature-icon">🔍</div><h2 class="h5">Always know where you stand</h2><p class="text-muted mb-0">Candidates follow every step of their application; the team keeps a complete, auditable history.</p></div></div>
+</div>
+
+<h2 class="h4 mb-1">Our hiring process</h2>
+<p class="text-muted mb-3">Thirteen clear steps, from the job opening to onboarding.</p>
+<div class="row g-3 mb-4">
+@foreach (var step in Pipeline.Steps)
+{
+    <div class="col-sm-6 col-lg-4">
+        <div class="card step-card card-hover" style="--step:@step.Color">
+            <span class="step-dot" style="background:@step.Color">@step.Number</span>
+            <h3 class="h6 mb-1" style="color:@step.Color">@step.Name</h3>
+            <p class="small text-muted mb-2">@step.Details</p>
+            <span class="badge text-bg-light border">@step.Responsible</span>
+        </div>
+    </div>
+}
+</div>
+<div class="alert alert-primary"><strong>Outcome:</strong> a streamlined, technology-enabled hiring process ensuring only the best candidates are selected, evaluated and onboarded efficiently.</div>

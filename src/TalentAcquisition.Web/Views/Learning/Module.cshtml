@@ -1,0 +1,10 @@
+@model TrainingModule
+@{ ViewData["Title"] = Model.Title; var completed = ViewData["Completed"] is true; }
+<a asp-action="Index" class="btn btn-outline-secondary btn-sm mb-3">← Back to learning portal</a>
+<div class="card p-4 mt-2">
+    <span class="badge text-bg-light align-self-start">@Model.Category</span>
+    <h1 class="h3 mt-2">@Model.Title</h1>
+    <div class="pre-line mb-4">@Model.Body</div>
+    @if (completed) { <span class="badge text-bg-success align-self-start">Completed</span> }
+    else { <form asp-action="Complete" asp-route-id="@Model.Id" method="post"><button class="btn btn-success">Mark as completed</button></form> }
+</div>

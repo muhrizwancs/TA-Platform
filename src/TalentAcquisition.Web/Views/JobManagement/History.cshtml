@@ -1,0 +1,14 @@
+@model IReadOnlyList<JobOpening>
+@{ ViewData["Title"] = "Job history"; }
+<div class="d-flex justify-content-between align-items-center mb-3">
+	<div><h1 class="h3 mb-1">Job history</h1><p class="text-muted mb-0">Closed, unpublished, archived, and expired opportunities.</p></div>
+	<a class="btn btn-outline-primary" asp-action="Index">Active jobs</a>
+</div>
+<div class="card p-0 overflow-hidden"><div class="table-responsive">
+<table id="jobHistoryTable" class="table align-middle mb-0" data-datatable data-datatable-order='[[4,"desc"]]'><thead class="table-light"><tr><th>Title</th><th>Department</th><th>Status</th><th>Applications</th><th>Last updated</th><th class="text-end no-sort">Actions</th></tr></thead><tbody>
+@foreach (var job in Model)
+{
+	<tr><td class="fw-semibold">@job.Title<div class="small text-muted">@job.Location</div></td><td>@job.Department</td><td><span class="badge text-bg-secondary">@(job.Status == JobStatus.Published ? "Expired" : job.Status)</span></td><td>@job.Applications.Count</td><td data-order="@((job.UpdatedUtc ?? job.CreatedUtc).Ticks)">@(job.UpdatedUtc ?? job.CreatedUtc).ToLocalTime().ToString("g")</td><td class="text-end"><div class="d-inline-flex gap-1 flex-wrap justify-content-end"><a class="btn btn-outline-secondary btn-sm" asp-action="Edit" asp-route-id="@job.Id">Details / edit</a><form asp-action="Reactivate" asp-route-id="@job.Id" method="post"><button class="btn btn-success btn-sm" onclick="return confirm('Reactivate and publish this job?');">Reactivate</button></form></div></td></tr>
+}
+@if (Model.Count == 0) { <tr data-dt-empty><td colspan="6" class="text-muted">No historical jobs.</td></tr> }
+</tbody></table></div></div>

@@ -1,0 +1,31 @@
+@model JobOpening
+@{ ViewData["Title"] = Model.Title; }
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card p-4">
+            <h1 class="h3">@Model.Title</h1>
+            <div class="text-muted mb-3">@Model.Department &middot; @Model.Location &middot; @Model.EmploymentType &middot; @Model.VacancyCount vacanc@(Model.VacancyCount == 1 ? "y" : "ies")</div>
+            <h2 class="h6">About the role</h2><p class="pre-line">@Model.Description</p>
+            <h2 class="h6">Responsibilities</h2><p class="pre-line">@Model.Responsibilities</p>
+            <h2 class="h6">Eligibility criteria</h2><p class="pre-line">@Model.EligibilityCriteria</p>
+            <h2 class="h6">Required skills</h2><p>@UiHelpers.Skills(Model.RequiredSkills)</p>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card p-4">
+            @if (Model.ClosingUtc.HasValue) { <p class="small text-muted">Apply before @Model.ClosingUtc.Value.ToLocalTime().ToString("d MMM yyyy")</p> }
+            @if (User.IsInRole(AppRoles.Candidate))
+            {
+                <a class="btn btn-primary w-100" asp-controller="Applications" asp-action="Apply" asp-route-jobId="@Model.Id">Apply now</a>
+            }
+            else if (User.Identity?.IsAuthenticated != true)
+            {
+                <a class="btn btn-primary w-100 mb-2" asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Context.Request.Path">Sign in to apply</a>
+                <a class="btn btn-outline-primary w-100" asp-controller="Account" asp-action="Register">Create an account</a>
+            }
+            else { <div class="text-muted small">Only candidate accounts can apply.</div> }
+            <hr />
+            <div class="small text-muted">After you apply, your CV is evaluated instantly. If it matches, you continue with a short quiz and a 30-60 second video.</div>
+        </div>
+    </div>
+</div>

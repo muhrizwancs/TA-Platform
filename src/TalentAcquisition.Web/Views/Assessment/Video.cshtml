@@ -1,0 +1,140 @@
+@model JobApplication
+@inject Microsoft.Extensions.Options.IOptions<WorkflowOptions> Workflow
+@{
+    ViewData["Title"] = "Record your video";
+    var min = Workflow.Value.VideoMinSeconds;
+    var max = Workflow.Value.VideoMaxSeconds;
+}
+<h1 class="h3">Video submission</h1>
+<p class="text-muted">@Model.JobOpening.Title &middot; record between @min and @max seconds.</p>
+<div class="card p-3 mb-3"><strong>Instruction</strong><div class="pre-line">@Model.JobOpening.VideoPrompt</div></div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card p-3">
+            <video id="live" class="preview" autoplay muted playsinline></video>
+            <video id="playback" class="preview d-none" controls playsinline></video>
+            <div class="d-flex align-items-center gap-2 mt-3 flex-wrap">
+                <button type="button" id="btnCamera" class="btn btn-outline-primary btn-sm">1. Turn on camera</button>
+                <button type="button" id="btnStart" class="btn btn-danger btn-sm" disabled>2. Start recording</button>
+                <button type="button" id="btnStop" class="btn btn-dark btn-sm" disabled>3. Stop</button>
+                <span id="clock" class="fw-bold ms-auto">00:00</span>
+            </div>
+            <div class="progress mt-2" style="height:.5rem"><div id="bar" class="progress-bar" style="width:0"></div></div>
+            <div id="hint" class="form-text">Stop is enabled after @min seconds. Recording stops automatically at @max seconds.</div>
+            <div id="msg" class="mt-2"></div>
+            <div class="mt-3 d-flex gap-2">
+                <button type="button" id="btnSubmit" class="btn btn-success" disabled>Submit video</button>
+                <button type="button" id="btnRetry" class="btn btn-outline-secondary" disabled>Record again</button>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card p-3">
+            <strong>No camera?</strong>
+            <p class="small text-muted">Upload an MP4 or WEBM video of @min-@max seconds instead.</p>
+            <input type="file" id="fileInput" accept="video/mp4,video/webm" class="form-control" />
+        </div>
+    </div>
+</div>
+<form id="tokenForm">@Html.AntiForgeryToken()</form>
+
+@section Scripts {
+<script>
+(function () {
+    var MIN = @min, MAX = @max;
+    var uploadUrl = '@Url.Action("UploadVideo", "Assessment", new { id = Model.Id })';
+    var live = document.getElementById('live'), playback = document.getElementById('playback');
+    var btnCamera = document.getElementById('btnCamera'), btnStart = document.getElementById('btnStart'), btnStop = document.getElementById('btnStop');
+    var btnSubmit = document.getElementById('btnSubmit'), btnRetry = document.getElementById('btnRetry');
+    var clock = document.getElementById('clock'), bar = document.getElementById('bar'), msg = document.getElementById('msg'), fileInput = document.getElementById('fileInput');
+    var stream = null, recorder = null, chunks = [], startedAt = 0, timer = null, blob = null, duration = 0;
+
+    function say(text, kind) { msg.innerHTML = ''; var d = document.createElement('div'); d.className = 'alert alert-' + kind + ' py-2 mb-0'; d.textContent = text; msg.appendChild(d); }
+    function fmt(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
+
+    function pickMime() {
+        var list = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+        for (var i = 0; i < list.length; i++) { if (window.MediaRecorder && MediaRecorder.isTypeSupported(list[i])) return list[i]; }
+        return '';
+    }
+
+    btnCamera.onclick = async function () {
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            live.srcObject = stream; btnStart.disabled = false; btnCamera.disabled = true;
+            say('Camera ready. Press "Start recording" when you are ready.', 'info');
+        } catch (e) { say('Could not access the camera/microphone. Allow access in your browser, or upload a video file instead.', 'danger'); }
+    };
+
+    btnStart.onclick = function () {
+        if (!window.MediaRecorder) { say('Your browser cannot record video. Please upload a file instead.', 'danger'); return; }
+        var mime = pickMime();
+        chunks = []; blob = null;
+        recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 1000000 } : {});
+        recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        recorder.onstop = function () {
+            blob = new Blob(chunks, { type: (recorder.mimeType || 'video/webm') });
+            playback.src = URL.createObjectURL(blob); playback.classList.remove('d-none'); live.classList.add('d-none');
+            btnSubmit.disabled = false; btnRetry.disabled = false;
+            say('Recorded ' + duration + ' seconds. Review it, then submit.', 'success');
+        };
+        recorder.start(1000);
+        startedAt = Date.now(); btnStart.disabled = true; btnStop.disabled = true; btnSubmit.disabled = true; btnRetry.disabled = true;
+        timer = setInterval(function () {
+            var sec = (Date.now() - startedAt) / 1000;
+            clock.textContent = fmt(sec); bar.style.width = Math.min(100, sec / MAX * 100) + '%';
+            bar.className = 'progress-bar ' + (sec >= MIN ? 'bg-success' : 'bg-warning');
+            btnStop.disabled = sec < MIN;
+            if (sec >= MAX) stopRecording();
+        }, 200);
+        say('Recording... keep going until at least ' + MIN + ' seconds.', 'warning');
+    };
+
+    function stopRecording() {
+        if (!recorder || recorder.state === 'inactive') return;
+        clearInterval(timer);
+        duration = Math.min(MAX, Math.round((Date.now() - startedAt) / 1000));
+        recorder.stop();
+        btnStop.disabled = true;
+    }
+    btnStop.onclick = stopRecording;
+
+    btnRetry.onclick = function () {
+        blob = null; duration = 0; clock.textContent = '00:00'; bar.style.width = '0';
+        playback.classList.add('d-none'); live.classList.remove('d-none');
+        btnStart.disabled = false; btnSubmit.disabled = true; btnRetry.disabled = true; msg.innerHTML = '';
+    };
+
+    fileInput.onchange = function () {
+        var f = fileInput.files[0]; if (!f) return;
+        var probe = document.createElement('video'); probe.preload = 'metadata';
+        probe.onloadedmetadata = function () {
+            var d = Math.round(probe.duration);
+            if (!isFinite(d) || d < MIN || d > MAX) { say('The video must be between ' + MIN + ' and ' + MAX + ' seconds (yours: ' + (isFinite(d) ? d + ' s' : 'unknown length') + ').', 'danger'); blob = null; btnSubmit.disabled = true; return; }
+            blob = f; duration = d; playback.src = URL.createObjectURL(f); playback.classList.remove('d-none'); live.classList.add('d-none');
+            btnSubmit.disabled = false; say('Video selected (' + d + ' seconds). Press Submit.', 'success');
+        };
+        probe.onerror = function () { say('Could not read this video file.', 'danger'); };
+        probe.src = URL.createObjectURL(f);
+    };
+
+    btnSubmit.onclick = async function () {
+        if (!blob) return;
+        btnSubmit.disabled = true; say('Uploading... please wait.', 'info');
+        var type = (blob.type || 'video/webm').split(';')[0];
+        var ext = type.indexOf('mp4') >= 0 ? '.mp4' : '.webm';
+        var file = blob instanceof File ? blob : new File([blob], 'video' + ext, { type: type });
+        var fd = new FormData();
+        fd.append('video', file); fd.append('durationSeconds', duration);
+        fd.append('__RequestVerificationToken', document.querySelector('#tokenForm input[name="__RequestVerificationToken"]').value);
+        try {
+            var res = await fetch(uploadUrl, { method: 'POST', body: fd });
+            var data = await res.json();
+            if (data.ok) { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); window.location = data.redirect; }
+            else { say(data.error || 'Upload failed.', 'danger'); btnSubmit.disabled = false; }
+        } catch (e) { say('Upload failed. Check your connection and try again.', 'danger'); btnSubmit.disabled = false; }
+    };
+})();
+</script>
+}

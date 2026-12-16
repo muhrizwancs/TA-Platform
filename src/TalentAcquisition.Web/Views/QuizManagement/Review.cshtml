@@ -1,0 +1,93 @@
+@model QuizEditorModel
+@{
+    var quiz = Model.Quiz;
+    ViewData["Title"] = "Review – " + quiz.Title;
+    var usable = quiz.Questions.Where(q => q.IsActive && q.IsApproved).ToList();
+    var totalMarks = usable.Sum(q => q.Marks);
+    var stateClass = Model.State switch { QuizState.Published => "text-bg-success", QuizState.Archived => "text-bg-dark", _ => "text-bg-secondary" };
+}
+<nav class="mb-3 d-flex flex-wrap gap-2 align-items-center">
+    <a asp-action="List" class="btn btn-outline-secondary btn-sm">← Quizzes</a>
+    <span class="text-muted small">Step 3 of 3 · Review &amp; publish</span>
+</nav>
+<h1 class="h3">Review quiz <span class="badge @stateClass align-middle fs-6">@Model.State</span></h1>
+
+<div class="card p-4 mb-3">
+    <h2 class="h5">@quiz.Title</h2>
+    @if (!string.IsNullOrWhiteSpace(quiz.Description)) { <p class="mb-2">@quiz.Description</p> }
+    @if (!string.IsNullOrWhiteSpace(quiz.Instructions)) { <p class="text-muted mb-2"><strong>Instructions:</strong> @quiz.Instructions</p> }
+    <div class="row g-2 small">
+        <div class="col-6 col-md-3"><div class="text-muted">Duration</div><strong>@(quiz.TimeLimitMinutes == 0 ? "No time limit" : quiz.TimeLimitMinutes + " minutes")</strong></div>
+        <div class="col-6 col-md-3"><div class="text-muted">Passing score</div><strong>@quiz.PassingPercentage%</strong></div>
+        <div class="col-6 col-md-3"><div class="text-muted">Questions</div><strong>@usable.Count active of @quiz.Questions.Count</strong></div>
+        <div class="col-6 col-md-3"><div class="text-muted">Total marks</div><strong>@totalMarks.ToString("0.##")</strong></div>
+        <div class="col-6 col-md-3"><div class="text-muted">Attempts per candidate</div><strong>@quiz.MaximumAttempts</strong></div>
+        <div class="col-6 col-md-3"><div class="text-muted">Shuffle</div><strong>@(quiz.ShuffleQuestions ? "Questions" : "") @(quiz.ShuffleOptions ? "Options" : "")@(!quiz.ShuffleQuestions && !quiz.ShuffleOptions ? "Off" : "")</strong></div>
+    </div>
+</div>
+
+@if (Model.PublishIssues.Count > 0 && Model.State != QuizState.Archived)
+{
+    <div class="alert alert-warning"><strong>Not ready to publish yet:</strong><ul class="mb-0">@foreach (var issue in Model.PublishIssues) { <li>@issue</li> }</ul></div>
+}
+
+<div class="card p-4 mb-3">
+    <h2 class="h5">Questions and answers</h2>
+    @if (quiz.Questions.Count == 0) { <p class="text-muted mb-0">This quiz has no questions yet.</p> }
+    @{ var n = 0; }
+    @foreach (var q in quiz.Questions)
+    {
+        n++;
+        var qOptions = new List<string>();
+        try { qOptions = System.Text.Json.JsonSerializer.Deserialize<List<string>>(q.OptionsJson) ?? []; } catch (System.Text.Json.JsonException) { }
+        var qCorrect = new List<int>();
+        try { qCorrect = System.Text.Json.JsonSerializer.Deserialize<List<int>>(q.CorrectOptionIndicesJson) ?? []; } catch (System.Text.Json.JsonException) { }
+        if (qCorrect.Count == 0) qCorrect.Add(q.CorrectOptionIndex);
+        <div class="mb-3 pb-3 border-bottom">
+            <div class="small text-muted">Question @n · @q.QuestionType · @q.Marks mark(s)@(!q.IsApproved ? " · awaiting approval (not counted)" : !q.IsActive ? " · inactive (not counted)" : "")</div>
+            <div class="fw-semibold mb-1">@q.Text</div>
+            <ol type="A" class="mb-1">
+                @for (var i = 0; i < qOptions.Count; i++) { <li class="@(qCorrect.Contains(i) ? "text-success fw-semibold" : "")">@qOptions[i]@(qCorrect.Contains(i) ? " ✓ correct" : "")</li> }
+            </ol>
+            @if (!string.IsNullOrWhiteSpace(q.Explanation)) { <div class="small text-muted">Explanation: @q.Explanation</div> }
+        </div>
+    }
+</div>
+
+@if (Model.State != QuizState.Archived)
+{
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+        <a class="btn btn-outline-secondary" asp-action="Questions" asp-route-id="@quiz.Id" asp-route-returnUrl="@Model.ReturnUrl">← Back to Edit Questions</a>
+        <form asp-action="SaveDraft" method="post"><input type="hidden" name="id" value="@quiz.Id" /><input type="hidden" name="returnUrl" value="@Model.ReturnUrl" /><button class="btn btn-outline-primary">Save Quiz</button></form>
+        @if (Model.State == QuizState.Published)
+        {
+            <form asp-action="Unpublish" method="post" onsubmit="return confirm('Move this quiz back to Draft? Candidates will no longer receive it.');"><input type="hidden" name="id" value="@quiz.Id" /><input type="hidden" name="returnUrl" value="@Model.ReturnUrl" /><button class="btn btn-outline-warning">Unpublish</button></form>
+        }
+        else
+        {
+            <form asp-action="Publish" method="post"><input type="hidden" name="id" value="@quiz.Id" /><input type="hidden" name="returnUrl" value="@Model.ReturnUrl" /><button class="btn btn-success" disabled="@(Model.PublishIssues.Count > 0)">Publish Quiz</button></form>
+        }
+        @if (!string.IsNullOrEmpty(Model.ReturnUrl))
+        {
+            <a class="btn btn-primary ms-auto" id="returnToJob" href="@Model.ReturnUrl">Return to the job</a>
+        }
+    </div>
+    @if (!string.IsNullOrEmpty(Model.ReturnUrl) && Model.State != QuizState.Published)
+    {
+        <p class="small text-muted mt-2">Only published quizzes can be assigned to a job. Publish this quiz, then return to the job to select it.</p>
+    }
+}
+@section Scripts {
+<script>
+(function () {
+    var link = document.getElementById('returnToJob');
+    if (!link) return;
+    link.addEventListener('click', function (e) {
+        // The quiz wizard was opened from the job form in a new tab: tell that tab to refresh its list and close this one.
+        if (window.opener && !window.opener.closed) {
+            try { window.opener.postMessage('quizzes-changed', window.location.origin); window.opener.focus(); window.close(); e.preventDefault(); } catch (x) { }
+        }
+    });
+})();
+</script>
+}

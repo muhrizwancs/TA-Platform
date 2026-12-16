@@ -1,0 +1,38 @@
+@model QuizListModel
+@{ ViewData["Title"] = "Quizzes"; }
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Quizzes</h1>
+    <div class="d-flex gap-2"><a class="btn btn-outline-secondary" asp-controller="JobManagement" asp-action="Index">Job management</a><a class="btn btn-primary" asp-action="Create">Create New Quiz</a></div>
+</div>
+<ul class="nav nav-pills mb-3">
+    <li class="nav-item"><a class="nav-link @(Model.Filter == "all" ? "active" : "")" asp-action="List" asp-route-search="@Model.Search">All (@(Model.PublishedCount + Model.DraftCount))</a></li>
+    <li class="nav-item"><a class="nav-link @(Model.Filter == "published" ? "active" : "")" asp-action="List" asp-route-filter="published" asp-route-search="@Model.Search">Published (@Model.PublishedCount)</a></li>
+    <li class="nav-item"><a class="nav-link @(Model.Filter == "draft" ? "active" : "")" asp-action="List" asp-route-filter="draft" asp-route-search="@Model.Search">Draft / Unpublished (@Model.DraftCount)</a></li>
+</ul>
+<form method="get" class="mb-3 d-flex gap-2"><input type="hidden" name="filter" value="@Model.Filter" /><input class="form-control" style="max-width:320px" name="search" value="@Model.Search" placeholder="Search quizzes" /><button class="btn btn-outline-secondary">Search</button></form>
+<div class="card p-3"><div class="table-responsive"><table id="quizzesTable" class="table align-middle mb-0" data-datatable data-datatable-order='[[8,"desc"]]'>
+    <thead><tr><th>Title</th><th>Status</th><th>Questions</th><th>Marks</th><th>Duration</th><th>Pass</th><th>Used by jobs</th><th>Attempts</th><th>Created</th><th class="no-sort"></th></tr></thead>
+    <tbody>
+    @foreach (var quiz in Model.Items)
+    {
+        <tr>
+            <td><div class="fw-semibold">@quiz.Title</div>@if (!string.IsNullOrWhiteSpace(quiz.Description)) { <div class="small text-muted text-truncate" style="max-width:280px">@quiz.Description</div> }</td>
+            <td><span class="badge @(quiz.State == QuizState.Published ? "text-bg-success" : "text-bg-secondary")">@quiz.State</span></td>
+            <td>@quiz.QuestionCount</td>
+            <td>@quiz.TotalMarks.ToString("0.##")</td>
+            <td>@(quiz.TimeLimitMinutes == 0 ? "No limit" : $"{quiz.TimeLimitMinutes} min")</td>
+            <td>@quiz.PassingPercentage.ToString("0.##")%</td>
+            <td>@quiz.AssignedJobCount</td>
+            <td>@if (quiz.AttemptCount > 0) { <a asp-action="Attempts" asp-route-quizId="@quiz.Id">@quiz.AttemptCount</a> } else { <span>0</span> }</td>
+            <td data-order="@quiz.CreatedUtc.Ticks">@quiz.CreatedUtc.ToLocalTime().ToString("d")</td>
+            <td>
+                <div class="d-flex gap-1 flex-wrap">
+                    <a class="btn btn-primary btn-sm" asp-action="Questions" asp-route-id="@quiz.Id">@(quiz.State == QuizState.Draft ? "Continue editing" : "Edit questions")</a>
+                    <a class="btn btn-outline-secondary btn-sm" asp-action="Review" asp-route-id="@quiz.Id">Review</a>
+                    <form asp-action="DeleteQuiz" method="post" onsubmit="return confirm('Remove quiz &quot;@quiz.Title&quot;? It is archived, not erased: attempts and results are preserved.');"><input type="hidden" name="quizId" value="@quiz.Id" /><button class="btn btn-outline-danger btn-sm" type="submit">Remove</button></form>
+                </div>
+            </td>
+        </tr>
+    }
+    @if (Model.Items.Count == 0) { <tr data-dt-empty><td colspan="10" class="text-muted">No quizzes found. <a asp-action="Create">Create the first quiz</a>.</td></tr> }
+    </tbody></table></div></div>

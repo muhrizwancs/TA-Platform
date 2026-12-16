@@ -1,0 +1,54 @@
+@model IReadOnlyList<JobOpening>
+@{ ViewData["Title"] = "Active jobs"; }
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Active jobs</h1>
+    <div class="d-flex gap-2"><a class="btn btn-primary" asp-controller="QuizManagement" asp-action="List">Quizzes</a><a class="btn btn-outline-secondary" asp-action="History">Job history</a><a class="btn btn-outline-primary" asp-action="Create">New job opening</a></div>
+</div>
+<div class="card p-0 overflow-hidden"><div class="table-responsive">
+<table id="activeJobsTable" class="table align-middle mb-0" data-datatable>
+    <thead class="table-light"><tr><th>Title</th><th>Department</th><th>Status</th><th>Applications</th><th>Quiz</th><th class="text-end no-sort">Actions</th></tr></thead>
+    <tbody>
+    @foreach (var job in Model)
+    {
+        var readyQuizzes = job.Quizzes.Where(q => !q.IsArchived).Count(q => q.IsActive && q.Questions.Any(x => x.IsActive && x.IsApproved));
+        var notReadyQuizzes = job.Quizzes.Count(q => !q.IsArchived) - readyQuizzes;
+        <tr>
+            <td class="fw-semibold">@job.Title<div class="small text-muted">@job.Location</div></td>
+            <td>@job.Department</td>
+            <td><span class="badge @(job.Status == JobStatus.Published ? "text-bg-success" : job.Status == JobStatus.Draft ? "text-bg-secondary" : "text-bg-dark")">@job.Status</span></td>
+            <td>@job.Applications.Count</td>
+            <td>
+                @if (!job.Quizzes.Any(q => !q.IsArchived)) { <span class="badge text-bg-secondary">No quiz</span> }
+                else
+                {
+                    <span class="badge text-bg-success">@readyQuizzes published</span>
+                    @if (notReadyQuizzes > 0) { <span class="badge text-bg-warning">@notReadyQuizzes not published</span> }
+                }
+            </td>
+            <td class="text-end">
+                <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                    <a class="btn btn-outline-secondary btn-sm" asp-action="Edit" asp-route-id="@job.Id">Edit</a>
+                    @if (job.Status == JobStatus.Draft) { <a class="btn btn-outline-primary btn-sm" asp-action="AssignQuiz" asp-route-id="@job.Id">Continue setup</a> }
+                    @if (User.IsInRole(AppRoles.SuperAdmin) || User.IsInRole(AppRoles.TalentAcquisition))
+                    {
+                        <a class="btn btn-outline-primary btn-sm" asp-controller="QuizManagement" asp-action="List">Quizzes</a>
+                    }
+                    @if (job.Status != JobStatus.Published)
+                    {
+                        <form asp-action="Publish" asp-route-id="@job.Id" method="post"><button class="btn btn-success btn-sm">Publish</button></form>
+                    }
+                    else
+                    {
+                        <form asp-action="Unpublish" asp-route-id="@job.Id" method="post"><button class="btn btn-outline-warning btn-sm">Unpublish</button></form>
+                    }
+                    @if (job.Status != JobStatus.Closed)
+                    {
+                        <form asp-action="Close" asp-route-id="@job.Id" method="post"><button class="btn btn-outline-danger btn-sm">Close</button></form>
+                    }
+                    <form asp-action="Archive" asp-route-id="@job.Id" method="post"><button class="btn btn-outline-dark btn-sm" onclick="return confirm('Archive this job? Its applications and quiz records will be preserved.');">Archive</button></form>
+                </div>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table></div></div>

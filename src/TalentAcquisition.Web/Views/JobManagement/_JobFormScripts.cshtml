@@ -1,0 +1,128 @@
+@* Client-side behaviour of the "Assign Quiz (Optional)" picker + form-state preservation. No server round-trip is needed to keep unsaved job input. *@
+<script>
+(function () {
+    var root = document.getElementById('quizAssign');
+    if (!root) return;
+    var form = root.closest('form');
+    var data = JSON.parse(document.getElementById('quizData').textContent || '{}');
+    var available = data.available || [];
+    var selected = (data.selected || []).slice();
+    var listEl = document.getElementById('quizList'), selEl = document.getElementById('quizSelected'), inputsEl = document.getElementById('selectedInputs');
+    var countEl = document.getElementById('quizCount'), searchEl = document.getElementById('quizSearch'), infoEl = document.getElementById('quizRefreshInfo');
+    var idField = form.querySelector('input[name="Id"]');
+    var storageKey = 'jobform:' + (idField ? idField.value : 'new');
+    var lastRefresh = 0;
+
+    function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+    function isSelected(id) { return selected.some(function (q) { return q.id === id; }); }
+    function meta(q) { return q.questionCount + ' question' + (q.questionCount === 1 ? '' : 's') + ' · ' + (q.timeLimitMinutes === 0 ? 'no time limit' : q.timeLimitMinutes + ' min'); }
+
+    function renderList() {
+        var term = (searchEl.value || '').toLowerCase();
+        var items = available.filter(function (q) { return !term || (q.title + ' ' + (q.description || '')).toLowerCase().indexOf(term) >= 0; });
+        if (items.length === 0) {
+            listEl.innerHTML = '<div class="col-12"><div class="alert alert-info mb-0">' + (available.length === 0
+                ? 'No published quizzes yet. Open the “Create New Quiz” tab to build one, or publish an existing draft in the Quizzes module.'
+                : 'No quiz matches your search.') + '</div></div>';
+            return;
+        }
+        listEl.innerHTML = items.map(function (q) {
+            var on = isSelected(q.id);
+            return '<div class="col-md-6"><div class="card p-3 h-100 ' + (on ? 'border-primary' : '') + '">' +
+                '<div class="fw-semibold">' + esc(q.title) + '</div>' +
+                '<div class="small text-muted">' + esc(q.description || 'No description') + '</div>' +
+                '<div class="small mt-1">' + esc(meta(q)) + '</div>' +
+                '<div class="mt-2">' + (on
+                    ? '<span class="badge text-bg-primary me-2">Selected ✓</span><button type="button" class="btn btn-outline-danger btn-sm" data-remove="' + q.id + '">Remove</button>'
+                    : '<button type="button" class="btn btn-primary btn-sm" data-select="' + q.id + '">Select</button>') +
+                '</div></div></div>';
+        }).join('');
+    }
+
+    function renderSelected() {
+        countEl.textContent = selected.length + ' selected';
+        selEl.innerHTML = selected.length === 0 ? '<div class="text-muted small">No quiz selected. The job will have no quiz stage.</div>' : selected.map(function (q) {
+            var ok = q.state === 'Published';
+            return '<div class="d-flex justify-content-between align-items-center border rounded px-3 py-2">' +
+                '<div><strong>' + esc(q.title) + '</strong> <span class="badge ' + (ok ? 'text-bg-success' : 'text-bg-warning') + '">' + esc(q.state) + '</span>' +
+                '<div class="small text-muted">' + esc(meta(q)) + (ok ? '' : ' · not published: remove it or publish it before publishing the job') + '</div></div>' +
+                '<button type="button" class="btn btn-outline-danger btn-sm" data-remove="' + q.id + '">Remove</button></div>';
+        }).join('');
+        inputsEl.innerHTML = selected.map(function (q) { return '<input type="hidden" name="SelectedQuizIds" value="' + q.id + '" />'; }).join('');
+    }
+
+    function renderAll() { renderList(); renderSelected(); save(); }
+
+    root.addEventListener('click', function (e) {
+        var t = e.target.closest('[data-select],[data-remove],[data-quiz-tab]');
+        if (!t) return;
+        if (t.dataset.select) {
+            var id = t.dataset.select;
+            if (!isSelected(id)) { var q = available.find(function (x) { return x.id === id; }); if (q) selected.push(q); }   // a quiz can only be selected once
+            renderAll();
+        } else if (t.dataset.remove) {
+            selected = selected.filter(function (q) { return q.id !== t.dataset.remove; });
+            renderAll();
+        } else if (t.dataset.quizTab) {
+            root.querySelectorAll('[data-quiz-tab]').forEach(function (b) { b.classList.toggle('active', b === t); });
+            root.querySelectorAll('[data-quiz-panel]').forEach(function (p) { p.hidden = p.dataset.quizPanel !== t.dataset.quizTab; });
+        }
+    });
+    searchEl.addEventListener('input', renderList);
+    document.getElementById('quizRefresh').addEventListener('click', function () { refresh(true); });
+
+    function refresh(manual) {
+        var now = Date.now();
+        if (!manual && now - lastRefresh < 3000) return;
+        lastRefresh = now;
+        fetch(root.dataset.availableUrl, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { if (!r.ok) throw new Error('refresh failed'); return r.json(); })
+            .then(function (list) {
+                available = list;
+                selected = selected.map(function (s) { return list.find(function (x) { return x.id === s.id; }) || s; });
+                renderAll();
+                infoEl.textContent = 'Updated ' + new Date().toLocaleTimeString();
+            })
+            .catch(function () { infoEl.textContent = 'Could not refresh the list. Try again.'; });
+    }
+    window.addEventListener('message', function (e) { if (e.origin === window.location.origin && e.data === 'quizzes-changed') refresh(true); });
+    window.addEventListener('focus', function () { refresh(false); });
+
+    // ---- keep unsaved job input while the quiz is created in another tab (or if the user navigates away and comes back)
+    function save() {
+        try {
+            var fields = {};
+            form.querySelectorAll('input, textarea, select').forEach(function (el) {
+                if (!el.name || el.type === 'hidden' || el.type === 'file' || el.type === 'password' || el.type === 'search' || !el.name.length) return;
+                if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked) fields[el.name] = el.value; return; }
+                fields[el.name] = el.value;
+            });
+            sessionStorage.setItem(storageKey, JSON.stringify({ t: Date.now(), fields: fields, quizzes: selected }));
+        } catch (x) { /* storage unavailable: the picker still works, state just is not preserved */ }
+    }
+    function restore() {
+        if (window.location.search.indexOf('restore=1') < 0) return;
+        try {
+            var raw = sessionStorage.getItem(storageKey);
+            if (!raw) return;
+            var saved = JSON.parse(raw);
+            if (!saved || Date.now() - saved.t > 4 * 60 * 60 * 1000) { sessionStorage.removeItem(storageKey); return; }
+            Object.keys(saved.fields).forEach(function (name) {
+                var el = form.querySelector('[name="' + name + '"]');
+                if (el && el.type !== 'checkbox' && el.type !== 'radio') el.value = saved.fields[name];
+            });
+            selected = saved.quizzes || selected;
+        } catch (x) { }
+    }
+    function clear() { try { sessionStorage.removeItem(storageKey); } catch (x) { } }
+
+    form.addEventListener('input', save);
+    form.addEventListener('change', save);
+    form.addEventListener('submit', clear);
+    form.querySelectorAll('a.btn-outline-secondary').forEach(function (a) { a.addEventListener('click', clear); });
+
+    restore();
+    renderAll();
+    if (window.location.search.indexOf('restore=1') >= 0) refresh(true);
+})();
+</script>

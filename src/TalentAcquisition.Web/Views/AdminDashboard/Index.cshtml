@@ -1,0 +1,47 @@
+@model AdminDashboardModel
+@{
+    ViewData["Title"] = "Staff portal";
+    var s = Model.Summary;
+    var max = Math.Max(1, Model.Funnel.Max(f => f.Count));
+    var cards = new (string Label, int Value)[]
+    {
+        ("Open jobs", s.OpenJobs), ("Applications", s.TotalApplications), ("In progress", s.ActiveApplications), ("Awaiting TA review", s.PendingTaReview),
+        ("Upcoming interviews", s.UpcomingInterviews), ("Offers outstanding", s.OffersOutstanding), ("Hired / onboarding", s.Hired), ("Not qualified", s.NotQualified)
+    };
+}
+<h1 class="h3 mb-3">Staff portal</h1>
+<div class="row g-3 mb-4">
+@foreach (var c in cards)
+{
+    <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="small text-muted">@c.Label</div><div class="h2 mb-0">@c.Value</div></div></div>
+}
+</div>
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card p-4">
+            <h2 class="h5">Hiring funnel</h2>
+            <p class="small text-muted">Applications that reached each step of the process.</p>
+            @foreach (var f in Model.Funnel)
+            {
+                var color = Pipeline.Steps[f.Step - 1].Color;
+                <div class="mb-2">
+                    <div class="d-flex justify-content-between small"><span>@f.Step. @f.Name</span><strong>@f.Count</strong></div>
+                    <div class="progress" style="height:.6rem"><div class="progress-bar" style="width:@(f.Count * 100 / max)%;background:@color"></div></div>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card p-4">
+            <div class="d-flex justify-content-between"><h2 class="h5">My work queue</h2><a asp-controller="Applications" asp-action="Index" asp-route-myQueue="true" class="small">See all</a></div>
+            @if (Model.Queue.Count == 0) { <p class="text-muted small mb-0">Nothing needs your attention right now.</p> }
+            @foreach (var a in Model.Queue)
+            {
+                <div class="border-bottom py-2">
+                    <a asp-controller="Applications" asp-action="Details" asp-route-id="@a.Id" class="fw-semibold text-decoration-none">@a.CandidateName</a>
+                    <div class="small text-muted">@a.JobTitle &middot; <span class="badge @UiHelpers.StatusBadge(a.Status)">@UiHelpers.StatusLabel(a.Status)</span></div>
+                </div>
+            }
+        </div>
+    </div>
+</div>

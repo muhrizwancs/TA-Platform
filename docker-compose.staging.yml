@@ -1,0 +1,38 @@
+# Staging / small-production example: web app + SQL Server. Put a TLS-terminating reverse proxy (nginx, Caddy, Traefik, a cloud load balancer) in front of "web".
+# Usage:  copy .env.example to .env, fill every value, then:  docker compose -f docker-compose.staging.yml up -d --build
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD}
+    volumes:
+      - sqldata:/var/opt/mssql
+    restart: unless-stopped
+  web:
+    build: .
+    depends_on: [sqlserver]
+    environment:
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=TalentAcquisitionPlatform;User Id=sa;Password=${SQL_SA_PASSWORD};MultipleActiveResultSets=true;TrustServerCertificate=True"
+      SuperAdmin__Email: ${SUPERADMIN_EMAIL}
+      SuperAdmin__Password: ${SUPERADMIN_PASSWORD}
+      AllowedHosts: ${PUBLIC_HOST}
+      ReverseProxy__Enabled: "true"
+      Email__Enabled: "true"
+      Email__Host: ${SMTP_HOST}
+      Email__Port: ${SMTP_PORT:-587}
+      Email__Username: ${SMTP_USER}
+      Email__Password: ${SMTP_PASSWORD}
+      Email__FromAddress: ${SMTP_FROM}
+      Email__PublicBaseUrl: https://${PUBLIC_HOST}
+      Account__RequireConfirmedEmail: "true"
+      DemoData__Enabled: "false"
+      Database__AutoInitialize: "true"   # set to "false" once migrations are applied by your pipeline
+    volumes:
+      - appdata:/data          # uploads (CVs/videos) + data-protection keys (encrypts the saved AI key)
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+volumes:
+  sqldata:
+  appdata:

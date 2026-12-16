@@ -1,0 +1,6 @@
+@model JobForm
+@{ ViewData["Title"] = "New job opening"; }
+<h1 class="h3 mb-3">New job opening</h1>
+<div class="card p-4"><form asp-action="Create" method="post"><partial name="_JobForm" model="Model" />
+<div class="mt-3 d-flex gap-2"><button class="btn btn-primary">Next: Review &amp; publish</button><a class="btn btn-outline-secondary" asp-action="Index">Cancel</a></div></form></div>
+@section Scripts { <partial name="_JobFormScripts" /> }

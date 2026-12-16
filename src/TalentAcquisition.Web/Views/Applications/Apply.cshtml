@@ -1,0 +1,30 @@
+@model ApplyRequest
+@{ ViewData["Title"] = "Apply - " + Model.Job!.Title; }
+<h1 class="h3">Apply for @Model.Job!.Title</h1>
+<p class="text-muted">@Model.Job.Department &middot; @Model.Job.Location</p>
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card p-4">
+            <form asp-action="Apply" method="post" enctype="multipart/form-data">
+                <div asp-validation-summary="All" class="text-danger mb-2"></div>
+                <input type="hidden" asp-for="JobId" />
+                <div class="mb-3"><label asp-for="Resume" class="form-label">Upload your CV / Resume (PDF or DOCX, max 5 MB) *</label><input asp-for="Resume" type="file" accept=".pdf,.docx" class="form-control" required /></div>
+                <div class="mb-3"><label asp-for="CoverLetter" class="form-label">Cover letter (optional)</label><textarea asp-for="CoverLetter" rows="5" class="form-control"></textarea></div>
+                <div class="mb-3"><label asp-for="AdditionalInformation" class="form-label">Additional information (optional)</label><textarea asp-for="AdditionalInformation" rows="3" class="form-control"></textarea></div>
+                <div class="form-check mb-3">
+                    <input asp-for="Consent" class="form-check-input" />
+                    <label asp-for="Consent" class="form-check-label small">I agree that my CV and details are stored and processed (including automated CV evaluation) to assess my application for this role. I can download my data from my profile at any time. *</label>
+                    <div><span asp-validation-for="Consent" class="text-danger small"></span></div>
+                </div>
+                <button class="btn btn-primary">Submit application</button>
+                <a class="btn btn-outline-secondary" asp-controller="Jobs" asp-action="Details" asp-route-id="@Model.JobId">Cancel</a>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card p-4">
+            <h2 class="h6">What happens next</h2>
+            <ol class="small mb-0"><li>Your CV is evaluated instantly against the job description.</li><li>If it matches, you take a short online quiz.</li><li>Then you record a 30 second to 1 minute video.</li><li>Our Talent Acquisition team reviews everything and contacts you for interviews.</li></ol>
+        </div>
+    </div>
+</div>

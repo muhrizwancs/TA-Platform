@@ -1,0 +1,13 @@
+@model ForgotPasswordRequest
+@{ ViewData["Title"] = "Resend confirmation email"; }
+<div class="row justify-content-center"><div class="col-md-6 col-lg-5">
+<div class="card p-4">
+    <h1 class="h4 mb-2">Resend confirmation email</h1>
+    <p class="text-muted small">We will send a new confirmation link if this address still needs to be confirmed.</p>
+    <form asp-action="ResendConfirmation" method="post">
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+        <div class="mb-3"><label asp-for="Email" class="form-label"></label><input asp-for="Email" class="form-control" autocomplete="username" /><span asp-validation-for="Email" class="text-danger small"></span></div>
+        <button class="btn btn-primary w-100">Send confirmation link</button>
+    </form>
+    <p class="small mt-3 mb-0"><a asp-action="Login">Back to sign in</a></p>
+</div></div></div>

@@ -1,0 +1,179 @@
+@model QuizEditorModel
+@{
+    ViewData["Title"] = "Questions – " + Model.Quiz.Title;
+    var quiz = Model.Quiz;
+    var form = Model.Form;
+    var editing = form.QuestionId != Guid.Empty;
+    var letters = "ABCDEF";
+    var options = form.Options.Length >= 4 ? form.Options : form.Options.Concat(Enumerable.Repeat("", 4 - form.Options.Length)).ToArray();
+    var correct = form.CorrectOptions ?? [];
+    var stateClass = Model.State switch { QuizState.Published => "text-bg-success", QuizState.Archived => "text-bg-dark", _ => "text-bg-secondary" };
+}
+<nav class="mb-3 d-flex flex-wrap gap-2 align-items-center">
+    <a asp-action="List" class="btn btn-outline-secondary btn-sm">← Quizzes</a>
+    <span class="text-muted small">Step 2 of 3 · Add questions</span>
+</nav>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1">@quiz.Title <span class="badge @stateClass align-middle fs-6">@Model.State</span></h1>
+        <div class="text-muted small">@(quiz.TimeLimitMinutes == 0 ? "No time limit" : quiz.TimeLimitMinutes + " min") · pass mark @quiz.PassingPercentage% · @quiz.Questions.Count question(s)</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        @if (Model.Editable)
+        {
+            <a class="btn btn-outline-secondary" asp-action="Edit" asp-route-id="@quiz.Id" asp-route-returnUrl="@Model.ReturnUrl">Edit details</a>
+            <a class="btn btn-primary" asp-action="Review" asp-route-id="@quiz.Id" asp-route-returnUrl="@Model.ReturnUrl">Next – Review quiz</a>
+        }
+    </div>
+</div>
+@if (!Model.Editable) { <div class="alert alert-secondary">This quiz was removed from the lists (archived). It is kept read-only so historical results stay intact.</div> }
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card p-3">
+            <h2 class="h5">Questions</h2>
+            @{ var pendingCount = quiz.Questions.Count(x => !x.IsActive || !x.IsApproved); }
+            @if (pendingCount > 0 && Model.Editable)
+            {
+                <div class="alert alert-warning d-flex justify-content-between align-items-center gap-2 py-2">
+                    <span>@pendingCount question(s) are awaiting approval (imported from PDF or duplicated). Check them, then approve.</span>
+                    <form asp-action="ApprovePending" method="post"><input type="hidden" name="quizId" value="@quiz.Id" /><input type="hidden" name="returnUrl" value="@Model.ReturnUrl" /><button class="btn btn-warning btn-sm">Approve all complete</button></form>
+                </div>
+            }
+            @if (quiz.Questions.Count == 0) { <p class="text-muted mb-0">No questions yet. Use the form to add the first one.</p> }
+            @{ var number = 0; var total = quiz.Questions.Count; }
+            @foreach (var q in quiz.Questions)
+            {
+                number++;
+                var qOptions = new List<string>();
+                try { qOptions = System.Text.Json.JsonSerializer.Deserialize<List<string>>(q.OptionsJson) ?? []; } catch (System.Text.Json.JsonException) { }
+                var qCorrect = new List<int>();
+                try { qCorrect = System.Text.Json.JsonSerializer.Deserialize<List<int>>(q.CorrectOptionIndicesJson) ?? []; } catch (System.Text.Json.JsonException) { }
+                if (qCorrect.Count == 0) qCorrect.Add(q.CorrectOptionIndex);
+                var pending = !q.IsActive || !q.IsApproved;
+                <div class="border rounded p-3 mb-3 @(q.Id == form.QuestionId ? "border-primary" : "")">
+                    <div class="d-flex justify-content-between gap-2">
+                        <div>
+                            <div class="small text-muted">Question @number · @q.QuestionType · @q.Marks mark(s)
+                                @if (!q.IsApproved) { <span class="badge text-bg-warning">Awaiting approval</span> }
+                                else if (!q.IsActive) { <span class="badge text-bg-secondary">Inactive</span> }
+                            </div>
+                            <div class="fw-semibold">@q.Text</div>
+                        </div>
+                        @if (Model.Editable)
+                        {
+                            <div class="d-flex flex-column gap-1">
+                                <form asp-action="MoveQuestion" method="post" class="d-flex gap-1"><input type="hidden" name="quizId" value="@quiz.Id" /><input type="hidden" name="questionId" value="@q.Id" /><input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                                    <button class="btn btn-outline-secondary btn-sm" name="direction" value="-1" title="Move up" disabled="@(number == 1)">↑</button>
+                                    <button class="btn btn-outline-secondary btn-sm" name="direction" value="1" title="Move down" disabled="@(number == total)">↓</button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+                    <div class="collapse mt-2" id="preview-@q.Id">
+                        <div class="bg-body-tertiary rounded p-3">
+                            <div class="small text-muted mb-2">Candidate view</div>
+                            @for (var i = 0; i < qOptions.Count; i++)
+                            {
+                                <div class="form-check"><input class="form-check-input" disabled type="@(q.QuestionType == "MultipleChoice" ? "checkbox" : "radio")" /><label class="form-check-label">@qOptions[i]</label></div>
+                            }
+                            <div class="small mt-2 text-success">Correct: @string.Join(", ", qCorrect.Where(i => i >= 0 && i < qOptions.Count).Select(i => letters[Math.Min(i, 5)] + ". " + qOptions[i]))</div>
+                            @if (!string.IsNullOrWhiteSpace(q.Explanation)) { <div class="small text-muted">Explanation: @q.Explanation</div> }
+                        </div>
+                    </div>
+                    <div class="d-flex gap-1 flex-wrap mt-2">
+                        <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#preview-@q.Id">Preview</button>
+                        @if (Model.Editable)
+                        {
+                            <a class="btn btn-outline-primary btn-sm" asp-action="Questions" asp-route-id="@quiz.Id" asp-route-edit="@q.Id" asp-route-returnUrl="@Model.ReturnUrl">Edit</a>
+                            <form asp-action="DuplicateQuestion" method="post"><input type="hidden" name="quizId" value="@quiz.Id" /><input type="hidden" name="questionId" value="@q.Id" /><input type="hidden" name="returnUrl" value="@Model.ReturnUrl" /><button class="btn btn-outline-secondary btn-sm">Duplicate</button></form>
+                            <form asp-action="DeleteQuestion" method="post" onsubmit="return confirm('Delete this question?');"><input type="hidden" name="quizId" value="@quiz.Id" /><input type="hidden" name="questionId" value="@q.Id" /><input type="hidden" name="returnUrl" value="@Model.ReturnUrl" /><button class="btn btn-outline-danger btn-sm">Delete</button></form>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (Model.Editable)
+    {
+    <div class="col-lg-5">
+        <div class="card p-3 mb-3">
+            <h2 class="h5">@(editing ? "Edit question" : "Add a question")</h2>
+            <form asp-action="SaveQuestion" method="post" id="questionForm">
+                <div asp-validation-summary="All" class="text-danger small"></div>
+                <input type="hidden" name="QuizId" value="@quiz.Id" />
+                <input type="hidden" name="QuestionId" value="@form.QuestionId" />
+                <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+                <input type="hidden" name="IsActive" value="true" />
+                <input type="hidden" name="IsApproved" value="true" />
+                <div class="mb-2">
+                    <label class="form-label">Question type</label>
+                    <select class="form-select" name="Type" id="qType">
+                        <option value="SingleChoice" selected="@(form.Type == "SingleChoice")">Multiple choice – one correct answer</option>
+                        <option value="MultipleChoice" selected="@(form.Type == "MultipleChoice")">Multiple choice – several correct answers</option>
+                        <option value="TrueFalse" selected="@(form.Type == "TrueFalse")">True / False</option>
+                    </select>
+                </div>
+                <div class="mb-2"><label class="form-label">Question text</label><textarea class="form-control" name="Text" rows="3" maxlength="1000" required>@form.Text</textarea></div>
+                <div id="optionRows">
+                    @for (var i = 0; i < 4; i++)
+                    {
+                        <div class="input-group mb-2 option-row">
+                            <span class="input-group-text">@letters[i]</span>
+                            <input class="form-control option-text" name="Options" value="@options[i]" placeholder="Answer option @letters[i]" maxlength="500" />
+                            <span class="input-group-text"><input class="form-check-input mt-0 correct-input" type="radio" name="CorrectOptions" value="@i" checked="@correct.Contains(i)" title="Mark as correct" /></span>
+                        </div>
+                    }
+                    <div class="small text-muted mb-2">Select the correct answer on the right of the option. Leave unused options empty.</div>
+                </div>
+                <div id="tfRows" class="mb-2" hidden>
+                    <label class="form-label">Correct answer</label>
+                    <div class="form-check"><input class="form-check-input" type="radio" name="CorrectOptions" value="0" id="tfTrue" disabled checked="@(correct.Contains(0))" /><label class="form-check-label" for="tfTrue">True</label></div>
+                    <div class="form-check"><input class="form-check-input" type="radio" name="CorrectOptions" value="1" id="tfFalse" disabled checked="@(correct.Contains(1))" /><label class="form-check-label" for="tfFalse">False</label></div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-4"><label class="form-label">Marks</label><input class="form-control" type="number" name="Marks" value="@form.Marks.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" min="0.01" step="0.01" required /></div>
+                    <div class="col-4"><label class="form-label">Difficulty</label><select class="form-select" name="Difficulty">@foreach (var d in new[] { "Easy", "Medium", "Hard" }) { <option value="@d" selected="@(form.Difficulty == d)">@d</option> }</select></div>
+                    <div class="col-4"><label class="form-label">Category</label><input class="form-control" name="Category" value="@form.Category" maxlength="150" /></div>
+                </div>
+                <div class="mb-3"><label class="form-label">Explanation (optional)</label><textarea class="form-control" name="Explanation" rows="2" maxlength="2000">@form.Explanation</textarea></div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button class="btn btn-primary" type="submit">@(editing ? "Save question" : "Add question")</button>
+                    @if (editing) { <a class="btn btn-outline-secondary" asp-action="Questions" asp-route-id="@quiz.Id" asp-route-returnUrl="@Model.ReturnUrl">Cancel edit</a> }
+                </div>
+                <div class="small text-muted mt-2">After saving, the form is ready for the next question.</div>
+            </form>
+        </div>
+
+        <div class="card p-3">
+            <h2 class="h6">Bulk import</h2>
+            <form asp-action="Import" method="post" enctype="multipart/form-data" class="mb-2">
+                <input type="hidden" name="QuizId" value="@quiz.Id" /><input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+                <label class="form-label small">CSV file, UTF-8 (<a asp-action="Template">download template</a>). Types: SingleChoice, MultipleChoice (answers like A|C), TrueFalse.</label>
+                <div class="input-group input-group-sm"><input class="form-control" type="file" name="File" accept=".csv" required /><button class="btn btn-outline-primary">Import CSV</button></div>
+            </form>
+            <form asp-action="ImportPdf" method="post" enctype="multipart/form-data">
+                <input type="hidden" name="QuizId" value="@quiz.Id" /><input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+                <label class="form-label small">Text-based PDF: numbered questions, options A. B. C. D., and a “Correct Answer: B” line. Imported as “awaiting approval”.</label>
+                <div class="input-group input-group-sm"><input class="form-control" type="file" name="File" accept=".pdf" required /><button class="btn btn-outline-primary">Extract from PDF</button></div>
+            </form>
+        </div>
+    </div>
+    }
+</div>
+@section Scripts {
+<script>
+(function () {
+    var type = document.getElementById('qType'), rows = document.getElementById('optionRows'), tf = document.getElementById('tfRows');
+    function apply() {
+        var t = type.value, isTf = t === 'TrueFalse', multi = t === 'MultipleChoice';
+        rows.hidden = isTf; tf.hidden = !isTf;
+        rows.querySelectorAll('input').forEach(function (i) { i.disabled = isTf; });
+        tf.querySelectorAll('input').forEach(function (i) { i.disabled = !isTf; });
+        rows.querySelectorAll('.correct-input').forEach(function (i) { i.type = multi ? 'checkbox' : 'radio'; });
+    }
+    type.addEventListener('change', apply); apply();
+})();
+</script>
+}

@@ -1,0 +1,193 @@
+@model ApplicationPageModel
+@{
+    var app = Model.Application;
+    ViewData["Title"] = "My application";
+    var evaluation = app.Resume?.Evaluation;
+    var job = app.JobOpening;
+    var upcoming = app.Interviews.Where(i => i.Status == InterviewStatus.Scheduled).OrderBy(i => i.ScheduledUtc).ToList();
+    var pastInterviews = app.Interviews.Where(i => i.Status != InterviewStatus.Scheduled).OrderByDescending(i => i.ScheduledUtc).ToList();
+    var attempts = app.QuizAttempts.OrderBy(a => a.StartedUtc).ToList();
+    var video = app.VideoSubmissions.OrderByDescending(v => v.CreatedUtc).FirstOrDefault();
+    var jobOpen = job is not null && job.Status == JobStatus.Published;
+    var finished = Pipeline.IsFinal(app.Status);
+    var finishedUtc = app.StatusHistory.OrderByDescending(h => h.ChangedUtc).Select(h => (DateTime?)h.ChangedUtc).FirstOrDefault();
+}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <a asp-action="Mine" class="small">← All my applications</a>
+        <h1 class="h3 mb-0 mt-1">@(job?.Title ?? "Historical application")</h1>
+        <div class="text-muted">@(job?.Department ?? "Role information unavailable") &middot; applied @app.AppliedUtc.ToLocalTime().ToString("d MMM yyyy")</div>
+    </div>
+    <span class="badge fs-6 @UiHelpers.StatusBadge(app.Status)">@UiHelpers.StatusLabel(app.Status, true)</span>
+</div>
+@if (job is not null && !jobOpen)
+{
+    <div class="alert alert-secondary py-2">This role is no longer open for new applications (@job.Status.ToString().ToLowerInvariant()). Your application and its history are preserved below.</div>
+}
+<div class="row g-4">
+    <div class="col-lg-7">
+        @if (!finished)
+        {
+        <div class="card p-4 mb-4">
+            <h2 class="h5">Your next step</h2>
+            @switch (app.Status)
+            {
+                case ApplicationStatus.Submitted:
+                    <p class="mb-0">@(app.Resume?.Evaluation is null ? "Your CV is being evaluated right now. This page refreshes automatically." : "Your CV could not be scored automatically, so the Talent Acquisition team will review it manually.")</p>
+                    break;
+                case ApplicationStatus.QuizPending:
+                    <p>Your CV matches the role. Please complete the online quiz@(attempts.Any(a => a.Passed == true) ? " (the next one assigned to this role)" : "").</p>
+                    <a class="btn btn-primary align-self-start" asp-controller="Assessment" asp-action="Quiz" asp-route-id="@app.Id">@(attempts.Any(a => a.CompletedUtc is null) ? "Continue the quiz" : "Start the quiz")</a>
+                    break;
+                case ApplicationStatus.VideoPending:
+                    <p>Please record a short video (30 seconds to 1 minute).</p>
+                    <blockquote class="border-start border-3 ps-3 text-muted">@(job?.VideoPrompt ?? "Please follow the video instructions provided for this application.")</blockquote>
+                    <a class="btn btn-primary align-self-start" asp-controller="Assessment" asp-action="Video" asp-route-id="@app.Id">Record my video</a>
+                    break;
+                case ApplicationStatus.TaReview:
+                    <p class="mb-0">Thank you! The Talent Acquisition team is reviewing your CV, quiz and video.</p>
+                    break;
+                case ApplicationStatus.TaInterview:
+                    <p class="mb-0">You are shortlisted. @(upcoming.Any(i => i.Type == InterviewType.TalentAcquisition) ? "Your interview details are below." : "We will contact you to schedule an interview.")</p>
+                    break;
+                case ApplicationStatus.HiringInterview:
+                    <p class="mb-0">You passed the first interview. @(upcoming.Any(i => i.Type == InterviewType.HiringDepartment) ? "Your next interview details are below." : "The hiring department will contact you for another interview.")</p>
+                    break;
+                case ApplicationStatus.FinalApproval:
+                    <p class="mb-0">Your application is in final approval. We will update you soon.</p>
+                    break;
+                case ApplicationStatus.HrProcessing:
+                    <p>You have been selected! HR is completing your onboarding paperwork. Meanwhile you can start your pre-onboarding trainings.</p>
+                    <a class="btn btn-primary align-self-start" asp-controller="Learning" asp-action="Index">Open learning portal</a>
+                    break;
+                case ApplicationStatus.OfferExtended:
+                    <p>Your official offer letter is ready.</p>
+                    <a class="btn btn-primary align-self-start" asp-controller="Offers" asp-action="Letter" asp-route-id="@app.Id">View and respond to the offer</a>
+                    break;
+            }
+        </div>
+        }
+        else
+        {
+        <div class="card p-4 mb-4">
+            <h2 class="h5">Outcome</h2>
+            @switch (app.Status)
+            {
+                case ApplicationStatus.NotQualifiedResume:
+                    <p class="mb-1">Thank you for applying. Unfortunately your CV does not match the requirements for this role, so the process ended at the CV evaluation. You are welcome to apply for other roles.</p>
+                    break;
+                case ApplicationStatus.NotQualifiedQuiz:
+                    <p class="mb-1">Thank you for taking the quiz. Unfortunately you did not reach the passing score, so the process ended at the quiz stage.</p>
+                    break;
+                case ApplicationStatus.OfferDeclined:
+                    <p class="mb-1">You declined the offer. Thank you for your time.</p>
+                    break;
+                case ApplicationStatus.Withdrawn:
+                    <p class="mb-1">You withdrew this application. Its history is preserved.</p>
+                    break;
+                case ApplicationStatus.Onboarding:
+                    <p>Welcome aboard! You accepted the offer and this application is complete. Continue your onboarding and learning in the portal.</p>
+                    <a class="btn btn-primary align-self-start" asp-controller="Learning" asp-action="Index">Open learning portal</a>
+                    break;
+                default:
+                    <p class="mb-1">Thank you for your interest. We will not be moving forward with your application.</p>
+                    break;
+            }
+            @if (finishedUtc.HasValue) { <div class="small text-muted">Finalised on @finishedUtc.Value.ToLocalTime().ToString("d MMM yyyy")</div> }
+            @if (app.Offer is not null) { <a class="btn btn-outline-primary btn-sm mt-2 align-self-start" asp-controller="Offers" asp-action="Letter" asp-route-id="@app.Id">View offer letter</a> }
+        </div>
+        }
+
+        <div class="card p-4 mb-4">
+            <h2 class="h5">Submitted documents</h2>
+            @if (app.Resume is not null)
+            {
+                <div class="d-flex justify-content-between align-items-center"><div><strong>CV / Resume</strong><div class="small text-muted">@app.Resume.OriginalFileName</div></div><a asp-action="CandidateResume" asp-route-id="@app.Id" class="btn btn-outline-primary btn-sm">Download submitted CV</a></div>
+            }
+            else { <div class="text-muted small">No CV is stored for this application.</div> }
+            @if (!string.IsNullOrWhiteSpace(app.CoverLetter)) { <hr /><strong>Cover letter</strong><p class="pre-line mb-0">@app.CoverLetter</p> }
+            @if (!string.IsNullOrWhiteSpace(app.AdditionalInformation)) { <hr /><strong>Additional information</strong><p class="pre-line mb-0">@app.AdditionalInformation</p> }
+            @if (video is not null) { <hr /><div><strong>Video</strong> <span class="text-muted small">submitted @video.CreatedUtc.ToLocalTime().ToString("d MMM yyyy") (@video.DurationSeconds s)</span></div> }
+        </div>
+
+        @if (evaluation is { Status: EvaluationStatus.Completed })
+        {
+            <div class="card p-4 mb-4">
+                <h2 class="h5">CV evaluation</h2>
+                <div class="display-6">@evaluation.MatchScore%<span class="fs-6 text-muted"> match@(job is null ? "" : $" (required {job.MinMatchScore}%)")</span></div>
+                <div class="progress my-2" style="height:.6rem"><div class="progress-bar @(evaluation.Passed == true ? "bg-success" : "bg-danger")" style="width:@(evaluation.MatchScore ?? 0)%"></div></div>
+                <div class="small text-muted">@evaluation.Summary</div>
+            </div>
+        }
+
+        @if (attempts.Count > 0)
+        {
+            <div class="card p-4 mb-4">
+                <h2 class="h5">Quiz / assessment</h2>
+                <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Quiz</th><th>Started</th><th>Score</th><th>Result</th></tr></thead>
+                    <tbody>
+                    @foreach (var a in attempts)
+                    {
+                        <tr>
+                            <td>@(a.Quiz?.Title ?? "Quiz")</td>
+                            <td>@a.StartedUtc.ToLocalTime().ToString("d MMM yyyy HH:mm")</td>
+                            <td>@(a.CompletedUtc is null ? "—" : a.ScorePercentage?.ToString("0.##") + "%")</td>
+                            <td>@(a.CompletedUtc is null ? "In progress" : a.Passed == true ? "Passed" : "Not passed")@(a.Quiz is not null && a.CompletedUtc is not null ? $" (pass mark {a.Quiz.PassingPercentage:0.##}%)" : "")</td>
+                        </tr>
+                    }
+                    </tbody></table></div>
+            </div>
+        }
+
+        @if (upcoming.Count > 0)
+        {
+            <div class="card p-4 mb-4">
+                <h2 class="h5">Upcoming interviews</h2>
+                @foreach (var i in upcoming)
+                {
+                    <div class="border-bottom py-2">
+                        <strong>@UiHelpers.TypeLabel(i.Type)</strong> &middot; @i.Mode
+                        <div>@i.ScheduledUtc.ToLocalTime().ToString("dddd, d MMM yyyy HH:mm")</div>
+                        @if (!string.IsNullOrWhiteSpace(i.MeetingDetails)) { <div class="small text-muted">@i.MeetingDetails</div> }
+                    </div>
+                }
+            </div>
+        }
+        @if (pastInterviews.Count > 0)
+        {
+            <div class="card p-4 mb-4">
+                <h2 class="h5">Interview history</h2>
+                @foreach (var i in pastInterviews)
+                {
+                    <div class="border-bottom py-2"><strong>@UiHelpers.TypeLabel(i.Type)</strong> &middot; @i.Mode &middot; @i.Status<div class="small text-muted">@i.ScheduledUtc.ToLocalTime().ToString("d MMM yyyy HH:mm")</div></div>
+                }
+            </div>
+        }
+
+        <div class="card p-4">
+            <h2 class="h5">History</h2>
+            @foreach (var h in app.StatusHistory.OrderByDescending(x => x.ChangedUtc))
+            {
+                <div class="border-start border-primary border-3 ps-3 mb-2"><strong>@UiHelpers.StatusLabel(h.Status, true)</strong><div class="small text-muted">@h.ChangedUtc.ToLocalTime().ToString("d MMM yyyy HH:mm")</div></div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card p-4"><h2 class="h5 mb-3">Hiring process</h2><partial name="_Pipeline" model="Model.Pipeline" /></div>
+        @if (!finished) { <div class="card p-4 mt-4"><h2 class="h6">Withdraw application</h2><p class="small text-muted">This preserves your application and assessment history.</p><form asp-action="Withdraw" asp-route-id="@app.Id" method="post" onsubmit="return confirm('Withdraw this application? Your application history will be preserved.');"><button class="btn btn-outline-danger btn-sm">Withdraw application</button></form></div> }
+    </div>
+</div>
+@section Scripts {
+@if (app.Status == ApplicationStatus.Submitted && app.Resume?.Evaluation is null)
+{
+    <script>
+    // The CV is being scored in the background: reload a few times so the result appears without the candidate doing anything.
+    (function () {
+        var key = 'cvwait:@app.Id', n = parseInt(sessionStorage.getItem(key) || '0', 10);
+        if (n >= 12) return;
+        setTimeout(function () { sessionStorage.setItem(key, String(n + 1)); location.reload(); }, 5000);
+    })();
+    </script>
+}
+}

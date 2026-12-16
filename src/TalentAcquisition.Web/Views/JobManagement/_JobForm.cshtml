@@ -1,0 +1,63 @@
+@model JobForm
+<input type="hidden" asp-for="Id" /><input type="hidden" asp-for="RowVersion" />
+<div asp-validation-summary="ModelOnly" class="text-danger"></div>
+<div class="row g-3">
+    <div class="col-md-8"><label asp-for="Title" class="form-label"></label><input asp-for="Title" class="form-control" /><span asp-validation-for="Title" class="text-danger small"></span></div>
+    <div class="col-md-4"><label asp-for="Department" class="form-label"></label><input asp-for="Department" class="form-control" /><span asp-validation-for="Department" class="text-danger small"></span></div>
+    <div class="col-md-4"><label asp-for="Location" class="form-label"></label><input asp-for="Location" class="form-control" /><span asp-validation-for="Location" class="text-danger small"></span></div>
+    <div class="col-md-3"><label asp-for="EmploymentType" class="form-label"></label>
+        <select asp-for="EmploymentType" class="form-select"><option>Full-time</option><option>Part-time</option><option>Contract</option><option>Internship</option></select></div>
+    <div class="col-md-2"><label asp-for="VacancyCount" class="form-label"></label><input asp-for="VacancyCount" class="form-control" /><span asp-validation-for="VacancyCount" class="text-danger small"></span></div>
+    <div class="col-md-3"><label asp-for="ClosingDate" class="form-label"></label><input asp-for="ClosingDate" type="date" asp-format="{0:yyyy-MM-dd}" class="form-control" /></div>
+    <div class="col-12"><label asp-for="Description" class="form-label"></label><textarea asp-for="Description" rows="3" class="form-control"></textarea><span asp-validation-for="Description" class="text-danger small"></span></div>
+    <div class="col-12"><label asp-for="Responsibilities" class="form-label"></label><textarea asp-for="Responsibilities" rows="3" class="form-control"></textarea><span asp-validation-for="Responsibilities" class="text-danger small"></span></div>
+    <div class="col-12"><label asp-for="EligibilityCriteria" class="form-label"></label><textarea asp-for="EligibilityCriteria" rows="2" class="form-control"></textarea><div class="form-text">Mention years of experience like "5+ years"; the AI evaluation checks it.</div><span asp-validation-for="EligibilityCriteria" class="text-danger small"></span></div>
+    <div class="col-md-8"><label asp-for="RequiredSkills" class="form-label"></label><input asp-for="RequiredSkills" class="form-control" placeholder="C#, ASP.NET Core, SQL Server" /><span asp-validation-for="RequiredSkills" class="text-danger small"></span></div>
+    <div class="col-md-4"><label asp-for="MinMatchScore" class="form-label"></label><input asp-for="MinMatchScore" class="form-control" /><div class="form-text">Candidates below this score are marked not qualified.</div><span asp-validation-for="MinMatchScore" class="text-danger small"></span></div>
+    <div class="col-md-4"><label asp-for="AiScoring" class="form-label">CV (ATS) scoring</label><select asp-for="AiScoring" class="form-select"><option value="">Follow system setting</option><option value="true">Always use AI</option><option value="false">Always use local matcher</option></select><div class="form-text">AI is configured under <em>AI scoring</em> in the menu.</div></div>
+    <div class="col-12"><label asp-for="VideoPrompt" class="form-label"></label><textarea asp-for="VideoPrompt" rows="2" class="form-control"></textarea><span asp-validation-for="VideoPrompt" class="text-danger small"></span></div>
+    <div class="col-12" id="quizAssign" data-available-url="@Url.Action("AvailableQuizzes", "JobManagement")">
+        <details class="border rounded p-3" @(Model.SelectedQuizzes.Count > 0 ? "open" : null)>
+            <summary class="fw-semibold">Assign Quiz (Optional) <span class="badge text-bg-primary ms-1" id="quizCount">@Model.SelectedQuizzes.Count selected</span></summary>
+            <div class="mt-3">
+                <ul class="nav nav-tabs mb-3" role="tablist">
+                    <li class="nav-item"><button type="button" class="nav-link active" data-quiz-tab="existing">1. Select Existing Quiz</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link" data-quiz-tab="create">2. Create New Quiz</button></li>
+                </ul>
+
+                <div data-quiz-panel="existing">
+                    <div class="d-flex gap-2 mb-2 flex-wrap">
+                        <input type="search" class="form-control" style="max-width:320px" id="quizSearch" placeholder="Search published quizzes" autocomplete="off" />
+                        <button type="button" class="btn btn-outline-secondary" id="quizRefresh">↻ Refresh list</button>
+                        <span class="small text-muted align-self-center" id="quizRefreshInfo"></span>
+                    </div>
+                    <div id="quizList" class="row g-2"></div>
+                    <div class="form-text mt-2">Only <strong>published</strong> quizzes are listed. A quiz can be used by many jobs; each quiz can be selected once per job.</div>
+                </div>
+
+                <div data-quiz-panel="create" hidden>
+                    @{
+                        var returnUrl = Model.Id == Guid.Empty
+                            ? Url.Action("Create", "JobManagement", new { restore = 1 })
+                            : Url.Action("Edit", "JobManagement", new { id = Model.Id, restore = 1 });
+                    }
+                    @if (Model.CanCreateQuizzes)
+                    {
+                        <p>Build a quiz in the Quizzes module: enter its details, add questions, review and publish it. It opens in a <strong>new tab</strong> so everything you typed in this job form stays exactly as it is.</p>
+                        <a class="btn btn-primary" target="_blank" rel="opener" asp-controller="QuizManagement" asp-action="Create" asp-route-returnUrl="@returnUrl">Create New Quiz ↗</a>
+                        <p class="small text-muted mt-2 mb-0">When the quiz is published, return here — the list refreshes automatically (or press “Refresh list”) and you can tick the new quiz.</p>
+                    }
+                    else { <p class="text-muted mb-0">Quizzes are created by Talent Acquisition or an administrator. Ask them to publish a quiz, then refresh the list here.</p> }
+                </div>
+
+                <hr />
+                <div class="fw-semibold mb-2">Selected quizzes</div>
+                <div id="quizSelected" class="d-flex flex-column gap-2"></div>
+                <div id="selectedInputs">
+                    @foreach (var id in Model.SelectedQuizIds) { <input type="hidden" name="SelectedQuizIds" value="@id" /> }
+                </div>
+                <script type="application/json" id="quizData">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(new { available = Model.AvailableQuizzes, selected = Model.SelectedQuizzes }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Default }).Replace("<", "\u003c"))</script>
+            </div>
+        </details>
+    </div>
+</div>

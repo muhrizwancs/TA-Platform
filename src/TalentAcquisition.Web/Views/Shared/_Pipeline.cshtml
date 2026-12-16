@@ -1,0 +1,23 @@
+@model PipelineState
+@* Vertical tracker of the 13-step blueprint. done = green, current = highlighted, failed = red, idle = muted. *@
+<ol class="pipeline">
+    @foreach (var step in Pipeline.Steps)
+    {
+        string state;
+        if (Model.EndedAtStep is int ended)
+        {
+            state = step.Number < ended ? "done" : step.Number == ended ? "failed" : "idle";
+        }
+        else
+        {
+            state = step.Number < Model.CurrentStep ? "done" : step.Number == Model.CurrentStep ? "current" : "idle";
+        }
+        <li class="@state" style="--dot:@step.Color">
+            <span class="step-dot">@(state == "failed" ? "✕" : state == "done" ? "✓" : step.Number.ToString())</span>
+            <div>
+                <div class="step-name">@step.Name</div>
+                <div class="step-meta">@step.Responsible</div>
+            </div>
+        </li>
+    }
+</ol>

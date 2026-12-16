@@ -1,0 +1,15 @@
+@model IReadOnlyList<JobOpening>
+@{ ViewData["Title"] = "Video instructions"; }
+<h1 class="h3 mb-1">Video instructions</h1>
+<p class="text-muted">Step 6: candidates who pass the quiz record a 30 second to 1 minute video. Management defines what they should talk about (or keep a self-introduction).</p>
+@foreach (var job in Model.Where(j => j.Status != JobStatus.Archived))
+{
+    <div class="card p-3 mb-3">
+        <form asp-action="SavePrompt" method="post">
+            <input type="hidden" name="id" value="@job.Id" />
+            <div class="d-flex justify-content-between"><strong>@job.Title</strong><span class="text-muted small">@job.Department</span></div>
+            <textarea name="prompt" rows="2" class="form-control my-2" required>@job.VideoPrompt</textarea>
+            <button class="btn btn-primary btn-sm">Save instruction</button>
+        </form>
+    </div>
+}

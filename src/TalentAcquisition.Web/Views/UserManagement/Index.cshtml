@@ -1,0 +1,47 @@
+@model IReadOnlyList<UserRow>
+@{ ViewData["Title"] = "Users"; var userRoles = Model.SelectMany(x => x.Roles).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList(); }
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Users</h1>
+    <a class="btn btn-primary" asp-action="Create">Create staff user</a>
+</div>
+<p class="text-muted small">Only the Super Admin can create HR, Talent Acquisition, Management and Hiring Department accounts. Candidates register themselves on the public Register page.</p>
+<form method="get" class="mb-3"><div class="row g-2">
+    <div class="col-md-6"><div class="input-group"><input name="search" value="@ViewData["Search"]" class="form-control" placeholder="Search name or email" /><button class="btn btn-outline-primary">Search</button></div></div>
+    <div class="col-md-3"><select class="form-select" data-dt-filter-column="2" data-dt-filter-table="#usersTable"><option value="">All roles</option>@foreach (var role in userRoles) { <option value="@role">@role</option> }</select></div>
+    <div class="col-md-3"><select class="form-select" data-dt-filter-column="4" data-dt-filter-table="#usersTable"><option value="">All account statuses</option><option value="Active">Active</option><option value="Disabled / locked">Disabled / locked</option></select></div>
+</div></form>
+<div class="card p-0 overflow-hidden"><div class="table-responsive">
+<table id="usersTable" class="table align-middle mb-0" data-datatable data-datatable-filter-selector="[data-dt-filter-table='#usersTable']" data-datatable-order='[[5,"desc"]]'>
+    <thead class="table-light"><tr><th>Name</th><th>Email</th><th>Role</th><th>Department</th><th>Status</th><th>Registered</th><th class="text-end no-sort">Actions</th></tr></thead>
+    <tbody>
+    @foreach (var row in Model)
+    {
+        var isSuper = row.Roles.Contains(AppRoles.SuperAdmin);
+        <tr>
+            <td class="fw-semibold">@row.User.DisplayName</td>
+            <td>@row.User.Email</td>
+            <td>@foreach (var r in row.Roles) { <span class="badge @(r == AppRoles.SuperAdmin ? "text-bg-dark" : r == AppRoles.Candidate || r == AppRoles.Employee ? "text-bg-light" : "text-bg-primary") me-1">@r</span> }</td>
+            <td>@(row.User.Department ?? "—")</td>
+            <td><span class="badge @(row.IsLocked ? "text-bg-danger" : "text-bg-success")">@(row.IsLocked ? "Disabled / locked" : "Active")</span></td>
+            <td data-order="@row.User.CreatedUtc.Ticks">@row.User.CreatedUtc.ToLocalTime().ToString("d MMM yyyy")</td>
+            <td class="text-end">
+                @if (!isSuper)
+                {
+                    <div class="d-inline-flex gap-1">
+                        <form asp-action="ResetPassword" method="post" class="d-inline-flex gap-1">
+                            <input type="hidden" name="id" value="@row.User.Id" />
+                            <input type="password" name="newPassword" class="form-control form-control-sm" style="width:11rem" placeholder="New password" required minlength="12" />
+                            <button class="btn btn-outline-secondary btn-sm">Reset</button>
+                        </form>
+                        <form asp-action="ToggleActive" method="post"><input type="hidden" name="id" value="@row.User.Id" /><button class="btn btn-sm @(row.IsLocked ? "btn-success" : "btn-outline-danger")">@(row.IsLocked ? "Enable" : "Disable")</button></form>
+                        <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@row.User.Id">Role</a>
+                        <form asp-action="Delete" method="post" onsubmit="return confirm(@Html.Raw(System.Text.Json.JsonSerializer.Serialize($"Delete {row.User.DisplayName} ({row.User.Email})? This disables platform access and removes the account from active user management. Historical applications, interviews, quizzes, and recruitment records will be preserved.")));"><input type="hidden" name="id" value="@row.User.Id" /><button class="btn btn-sm btn-outline-danger" type="submit">Delete</button></form>
+                    </div>
+                }
+                else { <span class="small text-muted">Protected</span> }
+            </td>
+        </tr>
+    }
+    @if (Model.Count == 0) { <tr data-dt-empty><td colspan="7" class="text-center text-muted py-4">No active users found.</td></tr> }
+    </tbody>
+</table></div></div>

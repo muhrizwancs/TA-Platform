@@ -1,0 +1,35 @@
+bin/
+obj/
+.vs/
+*.user
+App_Data/
+TestResults/
+
+# Build output
+bin/
+obj/
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# User-specific files
+*.rsuser
+
+# Secrets and environment variables
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+
+# Logs
+*.log
+
+# Test results
+TestResults/
+
+# NuGet
+*.nupkg

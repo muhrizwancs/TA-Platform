@@ -1,0 +1,21 @@
+@model StaffUserForm
+@{ ViewData["Title"] = "Create staff user"; }
+<a asp-action="Index" class="btn btn-outline-secondary btn-sm mb-3">← Back to users</a>
+<h1 class="h3 mt-1">Create staff user</h1>
+<div class="card p-4"><form asp-action="Create" method="post">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <div class="row g-3">
+        <div class="col-md-6"><label asp-for="DisplayName" class="form-label"></label><input asp-for="DisplayName" class="form-control" /></div>
+        <div class="col-md-6"><label asp-for="Email" class="form-label"></label><input asp-for="Email" class="form-control" /></div>
+        <div class="col-md-4"><label asp-for="Role" class="form-label"></label>
+            <select asp-for="Role" class="form-select">
+                @foreach (var role in (IReadOnlyList<string>)(ViewBag.Roles ?? Array.Empty<string>()))
+                {
+                    <option value="@role">@role</option>
+                }
+            </select></div>
+        <div class="col-md-4"><label asp-for="Department" class="form-label"></label><input asp-for="Department" class="form-control" placeholder="e.g. Engineering" /></div>
+        <div class="col-md-4"><label asp-for="Password" class="form-label"></label><input asp-for="Password" class="form-control" autocomplete="new-password" /><div class="form-text">At least 12 characters with upper and lower case, a digit and a symbol.</div></div>
+    </div>
+    <button class="btn btn-primary mt-3">Create user</button>
+</form></div>

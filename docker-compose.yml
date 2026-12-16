@@ -1,0 +1,16 @@
+# Optional: SQL Server in Docker (use this if you do not have LocalDB / SQL Server Express).
+# 1) docker compose up -d
+# 2) run the app with the Docker connection string (see README, "Option C").
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: ta-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Your_strong_Passw0rd!"
+    ports:
+      - "1433:1433"
+    volumes:
+      - ta-sqldata:/var/opt/mssql
+volumes:
+  ta-sqldata:

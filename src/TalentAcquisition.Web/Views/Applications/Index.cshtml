@@ -1,0 +1,37 @@
+@model ApplicationListModel
+@{ ViewData["Title"] = "Applications"; }
+<h1 class="h3 mb-3">Applications</h1>
+<form method="get" class="card p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3"><label class="form-label small">Job</label>
+            <select name="jobId" class="form-select"><option value="">All jobs</option>
+            @foreach (var j in Model.Jobs) { <option value="@j.Id" selected="@(Model.JobId == j.Id)">@j.Title</option> }
+            </select></div>
+        <div class="col-md-3"><label class="form-label small">Stage</label>
+            <select name="status" class="form-select"><option value="">All stages</option>
+            @foreach (var s in Enum.GetValues<ApplicationStatus>()) { <option value="@s" selected="@(Model.Status == s)">@UiHelpers.StatusLabel(s)</option> }
+            </select></div>
+        <div class="col-md-3"><label class="form-label small">Search</label><input name="search" value="@Model.Search" class="form-control" placeholder="Name, email or job" /></div>
+        <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="myQueue" value="true" id="myQueue" checked="@Model.MyQueue" /><label class="form-check-label small" for="myQueue">My work queue</label></div></div>
+        <div class="col-md-1"><button class="btn btn-primary w-100">Go</button></div>
+    </div>
+</form>
+<div class="card p-0 overflow-hidden"><div class="table-responsive">
+<table id="applicationsTable" class="table table-hover align-middle mb-0" data-datatable data-datatable-order='[[5,"desc"]]'>
+    <thead class="table-light"><tr><th>Candidate</th><th>Job</th><th>Stage</th><th>CV match</th><th>Quiz</th><th>Applied</th><th class="no-sort"></th></tr></thead>
+    <tbody>
+    @foreach (var a in Model.Items)
+    {
+        <tr>
+            <td><strong>@a.CandidateName</strong><div class="small text-muted">@a.CandidateEmail</div></td>
+            <td>@a.JobTitle<div class="small text-muted">@a.Department</div></td>
+            <td><span class="badge @UiHelpers.StatusBadge(a.Status)">@UiHelpers.StatusLabel(a.Status)</span></td>
+            <td>@(a.MatchScore.HasValue ? a.MatchScore.Value.ToString("0") + "%" : "—")</td>
+            <td>@(a.QuizScore.HasValue ? a.QuizScore.Value.ToString("0") + "%" : "—")</td>
+            <td data-order="@a.AppliedUtc.Ticks">@a.AppliedUtc.ToLocalTime().ToString("d MMM yyyy")</td>
+            <td class="text-end"><a class="btn btn-outline-primary btn-sm" asp-action="Details" asp-route-id="@a.Id">Open</a></td>
+        </tr>
+    }
+    @if (Model.Items.Count == 0) { <tr data-dt-empty><td colspan="7" class="text-center text-muted py-4">No applications found.</td></tr> }
+    </tbody>
+</table></div></div>

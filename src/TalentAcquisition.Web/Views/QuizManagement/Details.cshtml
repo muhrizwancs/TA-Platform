@@ -1,0 +1,47 @@
+@model QuizDetailsForm
+@{
+    var isNew = Model.QuizId == Guid.Empty;
+    ViewData["Title"] = isNew ? "Create quiz" : "Edit quiz details";
+}
+<nav class="mb-3 d-flex flex-wrap gap-2 align-items-center">
+    <a asp-action="List" class="btn btn-outline-secondary btn-sm">← Back to quizzes</a>
+    <span class="text-muted small">Step 1 of 3 · Quiz details → Add questions → Review &amp; publish</span>
+</nav>
+<h1 class="h3">@(isNew ? "Create New Quiz" : "Edit quiz details")</h1>
+<form asp-action="@(isNew ? "Create" : "Edit")" method="post" class="card p-4 col-lg-9">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <input type="hidden" asp-for="QuizId" />
+    <input type="hidden" asp-for="ReturnUrl" />
+    <div class="mb-3">
+        <label asp-for="Title" class="form-label"></label>
+        <input asp-for="Title" class="form-control" maxlength="200" required autofocus />
+        <span asp-validation-for="Title" class="text-danger small"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Description" class="form-label"></label>
+        <textarea asp-for="Description" class="form-control" rows="3"></textarea>
+        <span asp-validation-for="Description" class="text-danger small"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Instructions" class="form-label">Instructions shown to candidates</label>
+        <textarea asp-for="Instructions" class="form-control" rows="3"></textarea>
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-3"><label asp-for="TimeLimitMinutes" class="form-label"></label><input asp-for="TimeLimitMinutes" class="form-control" min="0" max="240" /><span asp-validation-for="TimeLimitMinutes" class="text-danger small"></span></div>
+        <div class="col-md-3"><label asp-for="PassingPercentage" class="form-label"></label><input asp-for="PassingPercentage" class="form-control" min="1" max="100" step="0.01" /><span asp-validation-for="PassingPercentage" class="text-danger small"></span></div>
+        <div class="col-md-3"><label asp-for="MaximumAttempts" class="form-label"></label><input asp-for="MaximumAttempts" class="form-control" min="1" max="20" /><span asp-validation-for="MaximumAttempts" class="text-danger small"></span></div>
+        <div class="col-md-3"><label asp-for="FocusWarningThreshold" class="form-label"></label><input asp-for="FocusWarningThreshold" class="form-control" min="0" max="100" /></div>
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-6"><label asp-for="AvailableFromUtc" class="form-label">Available from (UTC, optional)</label><input asp-for="AvailableFromUtc" class="form-control" /></div>
+        <div class="col-md-6"><label asp-for="AvailableUntilUtc" class="form-label">Available until (UTC, optional)</label><input asp-for="AvailableUntilUtc" class="form-control" /></div>
+    </div>
+    <div class="form-check"><input asp-for="ShuffleQuestions" class="form-check-input" /><label asp-for="ShuffleQuestions" class="form-check-label"></label></div>
+    <div class="form-check"><input asp-for="ShuffleOptions" class="form-check-input" /><label asp-for="ShuffleOptions" class="form-check-label"></label></div>
+    <div class="form-check mb-4"><input asp-for="ShowResultsImmediately" class="form-check-input" /><label asp-for="ShowResultsImmediately" class="form-check-label"></label></div>
+    <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-primary" type="submit">Next – Add Questions</button>
+        <a class="btn btn-outline-secondary" asp-action="List">Cancel</a>
+    </div>
+    <p class="small text-muted mt-3 mb-0">The quiz is saved as a <strong>draft</strong> when you continue. It is not visible to candidates and cannot be assigned to a job until you publish it.</p>
+</form>

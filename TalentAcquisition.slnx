@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/TalentAcquisition.Core/TalentAcquisition.Core.csproj" />
+  <Project Path="src/TalentAcquisition.Application/TalentAcquisition.Application.csproj" />
+  <Project Path="src/TalentAcquisition.Infrastructure/TalentAcquisition.Infrastructure.csproj" />
+  <Project Path="src/TalentAcquisition.Web/TalentAcquisition.Web.csproj" />
+  <Project Path="tests/TalentAcquisition.Tests/TalentAcquisition.Tests.csproj" />
+</Solution>

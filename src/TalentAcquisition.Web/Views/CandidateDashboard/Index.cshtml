@@ -1,0 +1,51 @@
+@model CandidateDashboardModel
+@{ ViewData["Title"] = "My dashboard"; }
+<h1 class="h3 mb-3">My dashboard</h1>
+@foreach (var warning in Model.Warnings) { <div class="alert alert-warning">@warning</div> }
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="card p-3 stat-tile"><span class="stat-icon">📂</span><div><div class="stat-value">@Model.CurrentApplications.Count</div><div class="stat-label">In progress</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card p-3 stat-tile"><span class="stat-icon">🗂️</span><div><div class="stat-value">@Model.HistoryApplications.Count</div><div class="stat-label">History</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card p-3 stat-tile"><span class="stat-icon">⚡</span><div><div class="stat-value">@Model.CurrentApplications.Count(x => x.Status is ApplicationStatus.QuizPending or ApplicationStatus.VideoPending or ApplicationStatus.OfferExtended)</div><div class="stat-label">Action needed</div></div></div></div>
+    <div class="col-6 col-lg-3"><a class="card p-3 stat-tile text-decoration-none" asp-controller="Jobs" asp-action="Index"><span class="stat-icon">🔎</span><div><div class="fw-bold text-primary">Browse open roles →</div><div class="stat-label">Find your next job</div></div></a></div>
+</div>
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center"><h2 class="h5 mb-0">Current applications</h2><a asp-controller="Jobs" asp-action="Index" class="btn btn-outline-primary btn-sm">Browse roles</a></div>
+            @if (Model.CurrentApplications.Count == 0) { <p class="text-muted mt-3 mb-0">You have no ongoing applications.</p> }
+            @foreach (var a in Model.CurrentApplications)
+            {
+                var step = Pipeline.StepOf(a.Status);
+                <div class="border-bottom py-3">
+                    <div class="d-flex justify-content-between"><strong>@a.JobTitle</strong><span class="badge @UiHelpers.StatusBadge(a.Status)">@UiHelpers.StatusLabel(a.Status, true)</span></div>
+                    @if (step > 0 && !Pipeline.IsEnded(a.Status))
+                    {
+                        <div class="progress my-2" style="height:.45rem"><div class="progress-bar" style="width:@(step * 100 / 13)%"></div></div>
+                        <div class="small text-muted">Step @step of 13: @Pipeline.Steps[step - 1].Name</div>
+                    }
+                    <a class="btn btn-sm btn-outline-primary mt-2" asp-controller="Applications" asp-action="Track" asp-route-id="@a.Id">View details</a>
+                </div>
+            }
+            </div>
+        <div class="card p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center"><h2 class="h5 mb-0">Application history</h2><a asp-controller="Applications" asp-action="Mine" class="btn btn-sm btn-outline-secondary">See all</a></div>
+            @if (Model.HistoryApplications.Count == 0) { <p class="text-muted mt-3 mb-0">No finished applications yet.</p> }
+            @foreach (var a in Model.HistoryApplications.Take(5))
+            {
+                <div class="d-flex justify-content-between align-items-center border-bottom py-2"><div><strong>@a.JobTitle</strong><div class="small text-muted">@a.Department &middot; @a.AppliedUtc.ToLocalTime().ToString("d MMM yyyy")@(a.JobStatus == JobStatus.Published ? "" : " · role " + a.JobStatus.ToString().ToLowerInvariant())</div></div><div class="d-flex gap-2 align-items-center"><span class="badge @UiHelpers.StatusBadge(a.Status)">@UiHelpers.StatusLabel(a.Status, true)</span><a class="btn btn-outline-secondary btn-sm" asp-controller="Applications" asp-action="Track" asp-route-id="@a.Id">View details</a></div></div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-4">
+        @if (Model.HasLearning)
+        {
+            <div class="card p-4 mb-4"><h2 class="h5">Learning portal</h2><p class="small text-muted">Trainings and quizzes are available to you.</p><a class="btn btn-primary btn-sm align-self-start" asp-controller="Learning" asp-action="Index">Open</a></div>
+        }
+        <div class="card p-4">
+            <h2 class="h5">Latest alerts</h2>
+            @if (Model.Notifications.Count == 0) { <p class="small text-muted mb-0">Nothing yet.</p> }
+            @foreach (var n in Model.Notifications) { <div class="small border-bottom py-2"><strong>@n.Title</strong><div>@n.Message</div></div> }
+            <a asp-controller="Notifications" asp-action="Index" class="small mt-2">All alerts</a>
+        </div>
+    </div>
+</div>

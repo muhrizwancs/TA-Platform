@@ -1,0 +1,27 @@
+@model LearningModel
+@{
+    ViewData["Title"] = "Learning";
+    var done = Model.Items.Count(i => i.Completed);
+    var pct = Model.Items.Count == 0 ? 0 : done * 100 / Model.Items.Count;
+}
+<h1 class="h3">Learning portal</h1>
+<p class="text-muted">Pre-onboarding trainings and continuous learning.</p>
+<div class="card p-3 mb-3">
+    <div class="d-flex justify-content-between"><strong>Your progress</strong><span>@done / @Model.Items.Count completed</span></div>
+    <div class="progress mt-2" style="height:.6rem"><div class="progress-bar bg-success" style="width:@(pct)%"></div></div>
+    @if (!string.IsNullOrWhiteSpace(Model.ExternalLmsUrl)) { <a class="btn btn-outline-primary btn-sm mt-3 align-self-start" href="@Model.ExternalLmsUrl" target="_blank" rel="noopener">Open company LMS</a> }
+</div>
+<div class="row g-3">
+@foreach (var item in Model.Items)
+{
+    <div class="col-md-6"><div class="card p-3 h-100">
+        <div class="d-flex justify-content-between"><span class="badge text-bg-light">@item.Module.Category</span><span class="small text-muted">@item.Module.DurationMinutes min</span></div>
+        <h2 class="h6 mt-2">@item.Module.Title</h2>
+        <p class="small text-muted">@item.Module.Description</p>
+        <div class="mt-auto d-flex align-items-center gap-2">
+            <a class="btn btn-outline-primary btn-sm" asp-action="Module" asp-route-id="@item.Module.Id">@(item.Completed ? "Review" : "Start")</a>
+            @if (item.Completed) { <span class="badge text-bg-success">Completed</span> }
+        </div>
+    </div></div>
+}
+</div>
